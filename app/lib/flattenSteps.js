@@ -53,11 +53,13 @@ function makeRest(id, duration, meta = {}) {
  * Flattened sub-steps carry metadata for display:
  *   _superset: { parentId, parentName, exerciseIndex, exerciseCount, setIndex, setCount }
  *   _set: { setIndex, setCount, parentName } (simple exercise repeated in sets)
+ *   _stepIndex: index of the step it comes from in the program
  */
 export function flattenSteps(steps) {
   const result = [];
 
-  for (const step of steps) {
+  steps.forEach((step, stepIndex) => {
+    const start = result.length;
     if (step.type === STEP_TYPES.SUPERSET) {
       const exercises = step.exercises || [];
       const count = exercises.length;
@@ -129,7 +131,8 @@ export function flattenSteps(steps) {
         }
       }
     }
-  }
+    for (let i = start; i < result.length; i++) result[i]._stepIndex = stepIndex;
+  });
 
   return result;
 }

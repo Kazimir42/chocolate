@@ -1,4 +1,5 @@
 export { HomeIcon } from './HomeIcon';
+export { BackIcon } from './BackIcon';
 export { TrashIcon } from './TrashIcon';
 export { SkipIcon } from './SkipIcon';
 export { PreviousIcon } from './PreviousIcon';

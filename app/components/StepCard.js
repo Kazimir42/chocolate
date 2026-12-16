@@ -4,6 +4,8 @@ import { memo } from 'react';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { DragHandleIcon, TrashIcon, CopyIcon } from './icons';
+import { NumberStepper, ModeSwitch, secondsHint } from './NumberStepper';
+import { isRestStep } from '../lib/flattenSteps';
 
 /**
  * Card component for editing a workout step.
@@ -17,17 +19,18 @@ export const StepCard = memo(function StepCard({ step, onUpdate, onDelete, onDup
     opacity: isDragging ? 0.5 : 1,
   };
 
-  const handleFieldChange = (field, value) => {
-    let processedValue = value;
+  const set = (field, value) => onUpdate(step.id, field, value);
+  const isTimed = Boolean(step.duration) && !step.repetition;
 
-    if (field === 'duration' || field === 'repetition' || field === 'restBetweenSets') {
-      processedValue = value === '' ? null : parseInt(value, 10);
+  // Switching mode clears the other value: reps and time never coexist
+  const setTimed = (timed) => {
+    if (timed) {
+      set('repetition', null);
+      set('duration', step.duration || 30);
+    } else {
+      set('duration', null);
+      set('repetition', step.repetition || 8);
     }
-    if (field === 'sets') {
-      processedValue = Math.max(1, parseInt(value, 10) || 1);
-    }
-
-    onUpdate(step.id, field, processedValue);
   };
 
   return (
@@ -43,13 +46,13 @@ export const StepCard = memo(function StepCard({ step, onUpdate, onDelete, onDup
         >
           <DragHandleIcon />
         </button>
-        <span className="eyebrow">Étape</span>
+        <span className="eyebrow">{isRestStep(step) ? 'Repos' : 'Exercice'}</span>
         <div className="flex-1" />
         <button
           type="button"
           className="btn-ghost rounded-lg p-2.5 text-muted"
           onClick={() => onDuplicate(step.id)}
-          aria-label="Dupliquer l'étape"
+          aria-label={isRestStep(step) ? 'Dupliquer le repos' : "Dupliquer l'exercice"}
         >
           <CopyIcon />
         </button>
@@ -57,7 +60,7 @@ export const StepCard = memo(function StepCard({ step, onUpdate, onDelete, onDup
           type="button"
           className="btn-ghost rounded-lg p-2.5 text-danger"
           onClick={() => onDelete(step.id)}
-          aria-label="Supprimer l'étape"
+          aria-label={isRestStep(step) ? 'Supprimer le repos' : "Supprimer l'exercice"}
         >
           <TrashIcon />
         </button>
@@ -68,76 +71,93 @@ export const StepCard = memo(function StepCard({ step, onUpdate, onDelete, onDup
         className="field p-3 text-lg w-full"
         type="text"
         value={step.name}
-        onChange={(e) => handleFieldChange('name', e.target.value)}
+        onChange={(e) => set('name', e.target.value)}
         placeholder="Nom de l'exercice"
         aria-label="Nom"
       />
 
-      <div className="grid grid-cols-2 gap-3">
-        <div className="flex flex-col gap-1.5">
-          <label className="eyebrow" htmlFor={`step-duration-${step.id}`}>
-            Durée (sec)
-          </label>
-          <input
+      {isRestStep(step) ? (
+        // A rest only needs its duration
+        <div className="grid grid-cols-2 gap-x-3">
+          <NumberStepper
             id={`step-duration-${step.id}`}
-            className="field p-3 text-lg text-center w-full"
-            type="number"
-            inputMode="numeric"
-            min={0}
+            label={`Durée (s)${secondsHint(step.duration)}`}
+            inputLabel="Durée du repos en secondes"
+            value={step.duration ?? null}
+            onChange={(v) => set('duration', v)}
+            step={15}
+            min={15}
             max={3600}
-            value={step.duration ?? ''}
-            onChange={(e) => handleFieldChange('duration', e.target.value)}
-            placeholder="—"
+            start={60}
+            emptyBelowMin
           />
         </div>
-        <div className="flex flex-col gap-1.5">
-          <label className="eyebrow" htmlFor={`step-repetition-${step.id}`}>
-            Répétitions
-          </label>
-          <input
-            id={`step-repetition-${step.id}`}
-            className="field p-3 text-lg text-center w-full"
-            type="number"
-            inputMode="numeric"
-            min={0}
-            max={999}
-            value={step.repetition ?? ''}
-            onChange={(e) => handleFieldChange('repetition', e.target.value)}
-            placeholder="—"
-          />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <label className="eyebrow" htmlFor={`step-sets-${step.id}`}>
-            Séries
-          </label>
-          <input
+      ) : (
+        <>
+        <ModeSwitch isTimed={isTimed} onChange={setTimed} />
+
+        <div className="grid grid-cols-2 gap-x-3 gap-y-4">
+          {isTimed ? (
+            <NumberStepper
+              id={`step-duration-${step.id}`}
+              label={`Durée (s)${secondsHint(step.duration)}`}
+              inputLabel="Durée en secondes"
+              value={step.duration ?? null}
+              onChange={(v) => set('duration', v)}
+              step={5}
+              min={5}
+              max={3600}
+              start={30}
+              emptyBelowMin
+            />
+          ) : (
+            <NumberStepper
+              id={`step-repetition-${step.id}`}
+              label="Répétitions"
+              value={step.repetition ?? null}
+              onChange={(v) => set('repetition', v)}
+              min={1}
+              max={999}
+              start={8}
+              emptyBelowMin
+            />
+          )}
+          <NumberStepper
+              id={`step-weight-${step.id}`}
+              label="Charge (kg)"
+              inputLabel="Charge (kg)"
+              value={step.weight ?? null}
+              onChange={(v) => set('weight', v)}
+              step={1}
+              min={1}
+              max={500}
+              start={10}
+              decimal
+              emptyBelowMin
+            />
+          <NumberStepper
             id={`step-sets-${step.id}`}
-            className="field p-3 text-lg text-center w-full"
-            type="number"
-            inputMode="numeric"
+            label="Séries"
+            value={step.sets ?? 1}
+            onChange={(v) => set('sets', Math.max(1, v || 1))}
             min={1}
             max={99}
-            value={step.sets ?? 1}
-            onChange={(e) => handleFieldChange('sets', e.target.value)}
           />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <label className="eyebrow" htmlFor={`step-rest-${step.id}`}>
-            Repos série (sec)
-          </label>
-          <input
+          <NumberStepper
             id={`step-rest-${step.id}`}
-            className="field p-3 text-lg text-center w-full"
-            type="number"
-            inputMode="numeric"
-            min={0}
+            label={`Repos (s)${secondsHint(step.restBetweenSets)}`}
+            inputLabel="Repos entre séries en secondes"
+            value={step.restBetweenSets ?? null}
+            onChange={(v) => set('restBetweenSets', v)}
+            step={15}
+            min={15}
             max={3600}
-            value={step.restBetweenSets ?? ''}
-            onChange={(e) => handleFieldChange('restBetweenSets', e.target.value)}
-            placeholder="—"
+            start={90}
+            emptyBelowMin
           />
         </div>
-      </div>
+        </>
+      )}
     </div>
   );
 });

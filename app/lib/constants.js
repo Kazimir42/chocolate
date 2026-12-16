@@ -10,6 +10,8 @@ export const STORAGE_KEYS = {
   ACTIVE_PROFILE_ID: 'active_profile_id',
   SOUND_ENABLED: 'sound_enabled',
   SESSION: 'workout_session',
+  HISTORY: 'workout_history',
+  LAST_EXPORT: 'history_last_export',
 };
 
 // Timer constants
@@ -27,6 +29,7 @@ export const DEFAULT_STEP = {
   name: 'Exercice',
   duration: null,
   repetition: 8,
+  weight: null,
   sets: 1,
   restBetweenSets: null,
   in_progress: false,
@@ -36,6 +39,7 @@ export const DEFAULT_SUPERSET_EXERCISE = {
   name: 'Exercice',
   duration: null,
   repetition: 8,
+  weight: null,
 };
 
 export const DEFAULT_SUPERSET = {

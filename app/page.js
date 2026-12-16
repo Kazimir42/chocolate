@@ -1,11 +1,13 @@
 'use client';
 
+import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useWorkout, useProfiles } from './hooks';
-import { StepDisplay, ProgressInfo, CompletionScreen, LoadingScreen, ListIcon, SkipIcon, PreviousIcon, RestartIcon, SoundOnIcon, SoundOffIcon } from './components';
+import { getHistory, lastWeights, weightForStep } from './lib/history';
+import { StepDisplay, ProgressInfo, CompletionScreen, RecordSession, LoadingScreen, ListIcon, SkipIcon, PreviousIcon, RestartIcon, SoundOnIcon, SoundOffIcon } from './components';
 
 export default function Home() {
-  const { profiles, activeProfileId } = useProfiles();
+  const { profiles, activeProfileId, loadProfile } = useProfiles();
   const activeProfile = profiles.find((p) => p.id === activeProfileId);
 
   const {
@@ -16,10 +18,17 @@ export default function Home() {
     nextStep,
     currentCycle,
     currentRound,
+    currentExercise,
+    totalExercises,
+    isPristine,
+    loadProgram,
     cyclesNumber,
     isEnded,
     isLoaded,
     isResting,
+    durationMin,
+    isRecorded,
+    markRecorded,
     timer,
     soundEnabled,
     toggleSound,
@@ -28,6 +37,30 @@ export default function Home() {
     previousStep,
     restartWorkout,
   } = useWorkout();
+
+  // End-of-workout recording form open or not (saved state lives in useWorkout)
+  const [isEditingRecord, setIsEditingRecord] = useState(false);
+
+  // Weight to show for each exercise: last recorded, else the config one.
+  // Recomputed after a save so the next round shows the new weights.
+  const weights = useMemo(
+    () => (isLoaded ? lastWeights(getHistory(), activeProfileId) : new Map()),
+    // isRecorded is a trigger: history lives in localStorage, not in React state
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [isLoaded, activeProfileId, isRecorded]
+  );
+
+  // Pick the workout from the home screen, as long as it hasn't started
+  const canSwitchProfile = isPristine && !timer.isRunning && timer.elapsed === 0 && profiles.length > 1;
+  const handleSwitchProfile = (id) => {
+    const profile = loadProfile(id);
+    if (profile) loadProgram(profile.steps, profile.cyclesNumber);
+  };
+
+  const handleRestart = () => {
+    setIsEditingRecord(false);
+    restartWorkout();
+  };
 
   if (!isLoaded) {
     return <LoadingScreen />;
@@ -46,9 +79,30 @@ export default function Home() {
   }
 
   if (isEnded) {
+    if (isEditingRecord && !isRecorded) {
+      return (
+        <main className="flex min-h-dvh flex-col items-center bg-bg">
+          <RecordSession
+            steps={steps}
+            cyclesNumber={cyclesNumber}
+            profile={activeProfile}
+            durationMin={durationMin}
+            onCancel={() => setIsEditingRecord(false)}
+            onSaved={() => {
+              markRecorded();
+              setIsEditingRecord(false);
+            }}
+          />
+        </main>
+      );
+    }
     return (
       <main className="flex min-h-dvh flex-col items-center bg-bg">
-        <CompletionScreen onRestart={restartWorkout} />
+        <CompletionScreen
+          onRestart={handleRestart}
+          onRecord={() => setIsEditingRecord(true)}
+          isSaved={isRecorded}
+        />
       </main>
     );
   }
@@ -104,7 +158,7 @@ export default function Home() {
               className="p-3 text-muted"
               onClick={(e) => {
                 e.stopPropagation();
-                restartWorkout();
+                handleRestart();
               }}
               aria-label="Recommencer"
             >
@@ -122,13 +176,30 @@ export default function Home() {
             </button>
           </div>
 
-          <ProgressInfo
-            currentRound={currentRound}
-            totalRounds={totalSteps}
-            currentCycle={currentCycle}
-            totalCycles={cyclesNumber}
-            profileName={activeProfile?.name}
-          />
+          <div className="flex flex-col items-end gap-1">
+            {canSwitchProfile && (
+              <select
+                className="field eyebrow !text-ink py-1.5 pl-2 pr-1 max-w-[11rem]"
+                value={activeProfileId || ''}
+                onClick={(e) => e.stopPropagation()}
+                onKeyDown={(e) => e.stopPropagation()}
+                onChange={(e) => handleSwitchProfile(e.target.value)}
+                aria-label="Choisir la séance"
+              >
+                {!activeProfileId && <option value="">Séance</option>}
+                {profiles.map((p) => (
+                  <option key={p.id} value={p.id}>{p.name}</option>
+                ))}
+              </select>
+            )}
+            <ProgressInfo
+              currentExercise={currentExercise}
+              totalExercises={totalExercises}
+              currentCycle={currentCycle}
+              totalCycles={cyclesNumber}
+              profileName={canSwitchProfile ? null : activeProfile?.name}
+            />
+          </div>
         </div>
 
         {/* Central step display */}
@@ -138,6 +209,7 @@ export default function Home() {
             remaining={timer.remaining}
             size="large"
             isRunning={timer.isRunning}
+            weight={weightForStep(currentStep, weights)}
           />
         </div>
 
@@ -181,7 +253,7 @@ export default function Home() {
       <div className="w-full bg-surface border-t border-line px-5 py-4 flex flex-col gap-2 shrink-0">
         <p className="eyebrow">{upcomingLabel}</p>
         {upcoming ? (
-          <StepDisplay step={upcoming} remaining={null} size="small" />
+          <StepDisplay step={upcoming} remaining={null} size="small" weight={weightForStep(upcoming, weights)} />
         ) : (
           <p className="display-name text-2xl text-work">Fin de la séance</p>
         )}

@@ -8,6 +8,7 @@ import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { DragHandleIcon, TrashIcon, CopyIcon } from './icons';
 import { SupersetExerciseRow } from './SupersetExerciseRow';
+import { NumberStepper, secondsHint } from './NumberStepper';
 
 /**
  * Card component for editing a superset step.
@@ -45,15 +46,6 @@ export const SupersetCard = memo(function SupersetCard({
     const newIndex = exercises.findIndex((ex) => ex.id === over.id);
     if (oldIndex !== -1 && newIndex !== -1) {
       onReorderExercises(step.id, oldIndex, newIndex);
-    }
-  };
-
-  const handleNumberField = (field, value, min = 0) => {
-    if (field === 'sets') {
-      onUpdateField(step.id, field, Math.max(1, parseInt(value, 10) || 1));
-    } else {
-      const parsed = parseInt(value, 10);
-      onUpdateField(step.id, field, Number.isNaN(parsed) ? null : Math.max(min, parsed));
     }
   };
 
@@ -101,54 +93,39 @@ export const SupersetCard = memo(function SupersetCard({
       />
 
       {/* Sets + auto rests */}
-      <div className="grid grid-cols-3 gap-2">
-        <div className="flex flex-col gap-1.5">
-          <label className="eyebrow" htmlFor={`superset-sets-${step.id}`}>
-            Séries
-          </label>
-          <input
-            id={`superset-sets-${step.id}`}
-            className="field p-3 text-lg text-center w-full"
-            type="number"
-            inputMode="numeric"
-            min={1}
-            max={99}
-            value={step.sets || 1}
-            onChange={(e) => handleNumberField('sets', e.target.value)}
-          />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <label className="eyebrow" htmlFor={`superset-restex-${step.id}`}>
-            Repos exo
-          </label>
-          <input
-            id={`superset-restex-${step.id}`}
-            className="field p-3 text-lg text-center w-full"
-            type="number"
-            inputMode="numeric"
-            min={0}
-            max={3600}
-            value={step.restBetweenExercises ?? ''}
-            onChange={(e) => handleNumberField('restBetweenExercises', e.target.value)}
-            placeholder="—"
-          />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <label className="eyebrow" htmlFor={`superset-restsets-${step.id}`}>
-            Repos série
-          </label>
-          <input
-            id={`superset-restsets-${step.id}`}
-            className="field p-3 text-lg text-center w-full"
-            type="number"
-            inputMode="numeric"
-            min={0}
-            max={3600}
-            value={step.restBetweenSets ?? ''}
-            onChange={(e) => handleNumberField('restBetweenSets', e.target.value)}
-            placeholder="—"
-          />
-        </div>
+      <div className="grid grid-cols-2 gap-x-3 gap-y-4">
+        <NumberStepper
+          id={`superset-sets-${step.id}`}
+          label="Séries"
+          value={step.sets || 1}
+          onChange={(v) => onUpdateField(step.id, 'sets', Math.max(1, v || 1))}
+          min={1}
+          max={99}
+        />
+        <NumberStepper
+          id={`superset-restsets-${step.id}`}
+          label={`Repos série (s)${secondsHint(step.restBetweenSets)}`}
+          inputLabel="Repos entre séries en secondes"
+          value={step.restBetweenSets ?? null}
+          onChange={(v) => onUpdateField(step.id, 'restBetweenSets', v)}
+          step={15}
+          min={15}
+          max={3600}
+          start={60}
+          emptyBelowMin
+        />
+        <NumberStepper
+          id={`superset-restex-${step.id}`}
+          label={`Repos exo (s)${secondsHint(step.restBetweenExercises)}`}
+          inputLabel="Repos entre exercices en secondes"
+          value={step.restBetweenExercises ?? null}
+          onChange={(v) => onUpdateField(step.id, 'restBetweenExercises', v)}
+          step={5}
+          min={5}
+          max={3600}
+          start={15}
+          emptyBelowMin
+        />
       </div>
 
       {/* Sub-exercises with nested DndContext */}

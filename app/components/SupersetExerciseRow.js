@@ -4,6 +4,7 @@ import { memo } from 'react';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { DragHandleIcon, TrashIcon } from './icons';
+import { NumberStepper, ModeSwitch } from './NumberStepper';
 
 /**
  * Editor row for a sub-exercise inside a superset.
@@ -18,12 +19,17 @@ export const SupersetExerciseRow = memo(function SupersetExerciseRow({ exercise,
     opacity: isDragging ? 0.5 : 1,
   };
 
-  const handleFieldChange = (field, value) => {
-    let processedValue = value;
-    if (field === 'duration' || field === 'repetition') {
-      processedValue = value === '' ? null : parseInt(value, 10);
+  const set = (field, value) => onUpdate(supersetId, exercise.id, field, value);
+  const isTimed = Boolean(exercise.duration) && !exercise.repetition;
+
+  const setTimed = (timed) => {
+    if (timed) {
+      set('repetition', null);
+      set('duration', exercise.duration || 30);
+    } else {
+      set('duration', null);
+      set('repetition', exercise.repetition || 10);
     }
-    onUpdate(supersetId, exercise.id, field, processedValue);
   };
 
   return (
@@ -42,7 +48,7 @@ export const SupersetExerciseRow = memo(function SupersetExerciseRow({ exercise,
           className="field p-2.5 text-base flex-1 min-w-0 !bg-surface"
           type="text"
           value={exercise.name}
-          onChange={(e) => handleFieldChange('name', e.target.value)}
+          onChange={(e) => set('name', e.target.value)}
           placeholder="Nom"
           aria-label="Nom de l'exercice"
         />
@@ -57,33 +63,46 @@ export const SupersetExerciseRow = memo(function SupersetExerciseRow({ exercise,
           </button>
         )}
       </div>
-      <div className="grid grid-cols-2 gap-2 pl-6">
-        <div className="flex items-center gap-2">
-          <span className="eyebrow shrink-0">Sec</span>
-          <input
-            className="field p-2 text-base text-center w-full !bg-surface"
-            type="number"
-            inputMode="numeric"
-            min={0}
-            max={3600}
-            value={exercise.duration ?? ''}
-            onChange={(e) => handleFieldChange('duration', e.target.value)}
-            placeholder="—"
-            aria-label="Durée (secondes)"
-          />
-        </div>
-        <div className="flex items-center gap-2">
-          <span className="eyebrow shrink-0">Reps</span>
-          <input
-            className="field p-2 text-base text-center w-full !bg-surface"
-            type="number"
-            inputMode="numeric"
-            min={0}
-            max={999}
-            value={exercise.repetition ?? ''}
-            onChange={(e) => handleFieldChange('repetition', e.target.value)}
-            placeholder="—"
-            aria-label="Répétitions"
+      <div className="flex flex-col gap-3 pl-6">
+        <ModeSwitch isTimed={isTimed} onChange={setTimed} compact />
+        <div className="grid grid-cols-2 gap-2">
+          {isTimed ? (
+            <NumberStepper
+              label="Durée (s)"
+              inputLabel="Durée en secondes"
+              value={exercise.duration ?? null}
+              onChange={(v) => set('duration', v)}
+              step={5}
+              min={5}
+              max={3600}
+              start={30}
+              emptyBelowMin
+              compact
+            />
+          ) : (
+            <NumberStepper
+              label="Reps"
+              inputLabel="Répétitions"
+              value={exercise.repetition ?? null}
+              onChange={(v) => set('repetition', v)}
+              min={1}
+              max={999}
+              start={10}
+              emptyBelowMin
+              compact
+            />
+          )}
+          <NumberStepper
+            label="Kg"
+            inputLabel="Charge (kg)"
+            value={exercise.weight ?? null}
+            onChange={(v) => set('weight', v)}
+            min={1}
+            max={500}
+            start={10}
+            decimal
+            emptyBelowMin
+            compact
           />
         </div>
       </div>

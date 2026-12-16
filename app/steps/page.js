@@ -7,7 +7,7 @@ import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { restrictToVerticalAxis, restrictToParentElement } from '@dnd-kit/modifiers';
 import { useSteps, useProfiles } from '../hooks';
 import { DEFAULT_CYCLES_NUMBER, STEP_TYPES } from '../lib/constants';
-import { StepCard, SupersetCard, ProfileModal, LoadingScreen, HomeIcon, TrashIcon, PencilIcon } from '../components';
+import { StepCard, SupersetCard, ProfileModal, HistoryPanel, LoadingScreen, HomeIcon, TrashIcon, PencilIcon } from '../components';
 
 export default function StepsPage() {
   const {
@@ -58,8 +58,8 @@ export default function StepsPage() {
   const handleSelectProfile = (e) => {
     const id = e.target.value;
     if (!id) {
+      // Keep the current exercises: they just stop being tied to a profile
       deselectProfile();
-      loadWorkout([], DEFAULT_CYCLES_NUMBER);
       return;
     }
     const profile = loadProfile(id);
@@ -190,9 +190,14 @@ export default function StepsPage() {
         </div>
       </section>
 
+      {/* Saved sessions + exports */}
+      <section className="w-full max-w-md">
+        <HistoryPanel />
+      </section>
+
       {/* Steps Configuration */}
       <section className="w-full max-w-md pb-8">
-        <h2 className="eyebrow pb-4 text-center">Étapes</h2>
+        <h2 className="eyebrow pb-4 text-center">Exercices</h2>
         <DndContext
           sensors={sensors}
           collisionDetection={closestCenter}
@@ -233,7 +238,7 @@ export default function StepsPage() {
             className="btn btn-primary"
             onClick={() => addStep()}
           >
-            + Étape
+            + Exercice
           </button>
           <button
             type="button"

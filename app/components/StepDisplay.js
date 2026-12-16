@@ -1,5 +1,6 @@
 import { formatTime } from '../lib/time';
 import { isRestStep } from '../lib/flattenSteps';
+import { formatWeight } from '../lib/history';
 
 /**
  * Build the context line above the step name (superset / sets position)
@@ -21,13 +22,15 @@ function contextLine(step) {
  * Display a workout step with name and optional duration.
  * The accent color encodes the state: orange = work, blue = rest.
  */
-export function StepDisplay({ step, remaining, size = 'large', isRunning = false }) {
+export function StepDisplay({ step, remaining, size = 'large', isRunning = false, weight = null }) {
   if (!step) return null;
 
   const isLarge = size === 'large';
   const resting = isRestStep(step);
   const accent = resting ? 'text-rest' : 'text-work';
   const context = contextLine(step);
+  // 0 kg = bodyweight: nothing to show
+  const showWeight = !resting && weight !== null && weight !== undefined && weight !== 0;
 
   if (!isLarge) {
     // Compact preview (next step)
@@ -39,6 +42,9 @@ export function StepDisplay({ step, remaining, size = 'large', isRunning = false
         <span className={`digits text-xl shrink-0 ${accent}`}>
           {step.duration ? formatTime(step.duration) : step.repetition ? `×${step.repetition}` : ''}
         </span>
+        {showWeight && (
+          <span className="digits text-xl shrink-0 text-muted">{formatWeight(weight)}</span>
+        )}
       </div>
     );
   }
@@ -62,6 +68,9 @@ export function StepDisplay({ step, remaining, size = 'large', isRunning = false
           ×{step.repetition}
         </p>
       ) : null}
+      {showWeight && (
+        <p className="digits text-3xl md:text-4xl text-ink">{formatWeight(weight)}</p>
+      )}
     </div>
   );
 }
