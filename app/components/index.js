@@ -7,7 +7,6 @@ export { SupersetExerciseRow } from './SupersetExerciseRow';
 export { LoadingScreen } from './LoadingScreen';
 export { ProfileModal } from './ProfileModal';
 export { RecordSession } from './RecordSession';
-export { HistoryPanel, HistoryTools, BackupNotice, formatDay } from './HistoryPanel';
 export * from './icons';
 export { TabBar, Screen, Row } from './TabBar';
 export { SetsEditor } from './SetsEditor';

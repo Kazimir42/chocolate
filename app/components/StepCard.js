@@ -6,12 +6,13 @@ import { CSS } from '@dnd-kit/utilities';
 import { DragHandleIcon, TrashIcon, CopyIcon } from './icons';
 import { NumberStepper, ModeSwitch, secondsHint } from './NumberStepper';
 import { isRestStep, resizeRepsBySet } from '../lib/flattenSteps';
+import { ExerciseNameInput } from './ExerciseNameInput';
 
 /**
  * Card component for editing a workout step.
  * Memoized + sortable: only re-renders when its own step changes.
  */
-export const StepCard = memo(function StepCard({ step, onUpdate, onDelete, onDuplicate }) {
+export const StepCard = memo(function StepCard({ step, catalogue, onUpdate, onDelete, onDuplicate }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: step.id });
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -91,15 +92,19 @@ export const StepCard = memo(function StepCard({ step, onUpdate, onDelete, onDup
         </button>
       </div>
 
-      {/* Name gets the full width */}
-      <input
-        className="field p-3 text-lg w-full"
-        type="text"
-        value={step.name}
-        onChange={(e) => set('name', e.target.value)}
-        placeholder="Nom de l'exercice"
-        aria-label="Nom"
-      />
+      {/* Name gets the full width; exercises get suggestions from the catalogue */}
+      {isRestStep(step) ? (
+        <input
+          className="field p-3 text-lg w-full"
+          type="text"
+          value={step.name}
+          onChange={(e) => set('name', e.target.value)}
+          placeholder="Nom"
+          aria-label="Nom"
+        />
+      ) : (
+        <ExerciseNameInput value={step.name} onChange={(v) => set('name', v)} catalogue={catalogue} />
+      )}
 
       {isRestStep(step) ? (
         // A rest only needs its duration
@@ -193,6 +198,18 @@ export const StepCard = memo(function StepCard({ step, onUpdate, onDelete, onDup
               decimal
               emptyBelowMin
             />
+          <NumberStepper
+            id={`step-max-${step.id}`}
+            label={isTimed ? 'Jusqu’à (s)' : 'Jusqu’à (reps)'}
+            inputLabel={isTimed ? 'Haut de la fourchette en secondes' : 'Haut de la fourchette en répétitions'}
+            value={step.max ?? null}
+            onChange={(v) => set('max', v)}
+            step={isTimed ? 5 : 1}
+            min={1}
+            max={999}
+            start={isTimed ? (step.duration || 30) + 15 : (step.repetition || 8) + 4}
+            emptyBelowMin
+          />
           <NumberStepper
             id={`step-sets-${step.id}`}
             label="Séries"

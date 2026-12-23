@@ -1,13 +1,13 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
-import Link from 'next/link';
 import { DndContext, closestCenter, PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { restrictToVerticalAxis, restrictToParentElement } from '@dnd-kit/modifiers';
 import { useSteps, useProfiles } from '../hooks';
 import { DEFAULT_CYCLES_NUMBER, STEP_TYPES } from '../lib/constants';
-import { StepCard, SupersetCard, ProfileModal, HistoryPanel, LoadingScreen, HomeIcon, TrashIcon, PencilIcon } from '../components';
+import { StepCard, SupersetCard, ProfileModal, LoadingScreen, TabBar, TrashIcon, PencilIcon } from '../components';
+import { getCatalogue, ensureNames, namesFromSteps } from '../lib/catalogue';
 
 export default function StepsPage() {
   const {
@@ -39,6 +39,17 @@ export default function StepsPage() {
     deselectProfile,
     syncActiveProfile,
   } = useProfiles();
+
+  // Catalogue for the name suggestions; completed when leaving the editor
+  const [catalogue, setCatalogue] = useState([]);
+  const stepsRef = useRef(steps);
+  stepsRef.current = steps;
+  useEffect(() => {
+    setCatalogue(getCatalogue());
+    return () => {
+      ensureNames(namesFromSteps(stepsRef.current));
+    };
+  }, []);
 
   const [profileModal, setProfileModal] = useState(null); // { mode: 'create' | 'edit', initialName? }
 
@@ -106,31 +117,23 @@ export default function StepsPage() {
   }
 
   return (
-    <main className="flex min-h-dvh flex-col items-center bg-bg p-4 gap-6">
-      {/* Header */}
-      <div className="w-full max-w-md flex items-center justify-between">
-        <Link
-          className="p-3 -ml-3 text-muted"
-          href="/"
-          aria-label="Accueil"
-        >
-          <HomeIcon />
-        </Link>
-        <h1 className="display-name text-3xl text-ink">Programme</h1>
-        <div className="w-9"></div>
+    <div className="flex h-dvh flex-col bg-bg">
+    <main className="flex-1 min-h-0 overflow-y-auto flex flex-col items-center p-4 gap-6">
+      <div className="w-full max-w-md pt-1">
+        <h1 className="display-name text-[38px] leading-[1.1] text-ink">Programme</h1>
       </div>
 
       {/* Profile + cycles */}
       <section className="w-full max-w-md">
         <div className="card p-4 flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
-            <label className="eyebrow">Profil</label>
+            <label className="eyebrow">Séance du programme</label>
             <div className="flex gap-2 items-center">
               <button
                 type="button"
                 className="btn-ghost rounded-lg p-3 text-work font-bold text-xl leading-none shrink-0"
                 onClick={() => setProfileModal({ mode: 'create' })}
-                aria-label="Créer un profil"
+                aria-label="Créer une séance"
               >
                 +
               </button>
@@ -139,7 +142,7 @@ export default function StepsPage() {
                 value={activeProfileId || ''}
                 onChange={handleSelectProfile}
               >
-                <option value="">Aucun profil</option>
+                <option value="">Sans nom</option>
                 {profiles.map((profile) => (
                   <option key={profile.id} value={profile.id}>
                     {profile.name}
@@ -155,7 +158,7 @@ export default function StepsPage() {
                       const active = profiles.find((p) => p.id === activeProfileId);
                       if (active) setProfileModal({ mode: 'edit', initialName: active.name });
                     }}
-                    aria-label="Modifier le profil"
+                    aria-label="Renommer la séance"
                   >
                     <PencilIcon className="size-5" />
                   </button>
@@ -163,7 +166,7 @@ export default function StepsPage() {
                     type="button"
                     className="btn-ghost rounded-lg p-3 text-danger"
                     onClick={() => setShowDeleteConfirm(true)}
-                    aria-label="Supprimer le profil"
+                    aria-label="Supprimer la séance"
                   >
                     <TrashIcon className="size-5" />
                   </button>
@@ -188,11 +191,6 @@ export default function StepsPage() {
             />
           </div>
         </div>
-      </section>
-
-      {/* Saved sessions + exports */}
-      <section className="w-full max-w-md">
-        <HistoryPanel />
       </section>
 
       {/* Steps Configuration */}
@@ -223,6 +221,7 @@ export default function StepsPage() {
                   <StepCard
                     key={step.id}
                     step={step}
+                    catalogue={catalogue}
                     onUpdate={updateStep}
                     onDuplicate={duplicateStep}
                     onDelete={deleteStep}
@@ -259,9 +258,9 @@ export default function StepsPage() {
 
       {/* Delete confirmation modal */}
       {showDeleteConfirm && (
-        <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4" role="dialog" aria-modal="true" aria-label="Supprimer le profil">
+        <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4" role="dialog" aria-modal="true" aria-label="Supprimer la séance">
           <div className="card p-6 w-full max-w-sm flex flex-col gap-4">
-            <h2 className="display-name text-2xl text-center text-ink">Supprimer le profil</h2>
+            <h2 className="display-name text-2xl text-center text-ink">Supprimer la séance</h2>
             <p className="text-center text-muted text-sm">
               Supprimer « {profiles.find((p) => p.id === activeProfileId)?.name} » ?
             </p>
@@ -288,8 +287,8 @@ export default function StepsPage() {
       {/* Create / Edit profile modal */}
       {profileModal && (
         <ProfileModal
-          title={profileModal.mode === 'create' ? 'Nouveau profil' : 'Modifier le profil'}
-          placeholder={profileModal.mode === 'create' ? 'Ex: Push day' : 'Nouveau nom'}
+          title={profileModal.mode === 'create' ? 'Nouvelle séance' : 'Renommer la séance'}
+          placeholder={profileModal.mode === 'create' ? 'Ex : Haut du corps' : 'Nouveau nom'}
           confirmLabel={profileModal.mode === 'create' ? 'Sauvegarder' : 'Modifier'}
           initialName={profileModal.initialName || ''}
           onConfirm={handleProfileModalConfirm}
@@ -297,5 +296,7 @@ export default function StepsPage() {
         />
       )}
     </main>
+    <TabBar />
+    </div>
   );
 }
