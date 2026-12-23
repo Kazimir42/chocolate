@@ -30,7 +30,9 @@ async function localStore() {
 async function openStore() {
   try {
     const { getStore } = await import('@netlify/blobs');
-    const store = getStore('carnets');
+    // Strong consistency: a device must read what another one wrote a second
+    // ago, otherwise its push would overwrite it with a stale copy
+    const store = getStore({ name: 'carnets', consistency: 'strong' });
     return { get: (key) => store.get(key, { type: 'json' }), set: (key, value) => store.setJSON(key, value) };
   } catch (error) {
     if (process.env.NODE_ENV !== 'production') return localStore();
