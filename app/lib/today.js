@@ -78,6 +78,32 @@ export function logKey(cycle, flatStep) {
   return `${cycle}|${flatStep._stepIndex ?? 0}|${ex}|${set}`;
 }
 
+/**
+ * Load of a set: the one noted on it, else the one noted on an earlier set
+ * of the same exercise today (picked heavier dumbbells at set 1 → sets 2
+ * and 3 follow), else the planned one.
+ */
+export function carriedKg(log, cycle, stepIndex, exIndex, setIndex, plannedKg) {
+  for (let s = setIndex; s >= 0; s--) {
+    const kg = log?.[`${cycle}|${stepIndex}|${exIndex}|${s}`]?.kg;
+    if (kg !== undefined && kg !== null) return kg;
+  }
+  return plannedKg;
+}
+
+/** What to show for a flattened step: planned value, load carried from the log. */
+export function currentSet(log, cycle, flatStep) {
+  const planned = plannedSet(flatStep);
+  const ex = flatStep._superset?.exerciseIndex ?? 0;
+  const set = flatStep._superset?.setIndex ?? flatStep._set?.setIndex ?? 0;
+  const own = log?.[logKey(cycle, flatStep)];
+  return {
+    unite: planned.unite,
+    value: own?.value ?? planned.value,
+    kg: carriedKg(log, cycle, flatStep._stepIndex ?? 0, ex, set, planned.kg),
+  };
+}
+
 /** Planned value and load of a flattened step. */
 export function plannedSet(flatStep) {
   const timed = isTimed(flatStep);
@@ -106,7 +132,7 @@ export function formFromLog(daySteps, cyclesNumber, log = {}) {
       const done = log[`${cycle}|${stepIndex}|${exIndex}|${s}`];
       row.cibles.push(planned ?? null);
       row.valeurs.push(String(done?.value ?? planned ?? ''));
-      const load = done?.kg ?? kg;
+      const load = carriedKg(log, cycle, stepIndex, exIndex, s, kg);
       row.kgs.push(load === null || load === undefined ? '' : String(load));
     }
   };

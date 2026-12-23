@@ -66,6 +66,7 @@ export default function PoidsPage() {
   const remove = (d) => {
     deleteMeasure(d);
     reload();
+    syncSoon();
   };
 
   return (

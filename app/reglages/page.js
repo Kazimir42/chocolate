@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useData } from '../hooks';
-import { readAll, writeAll, toBackup, fromBackup, mergeData, saveSettings } from '../lib/data';
+import { readAll, writeAll, toBackup, fromBackup, mergeData, saveSettings, liveMeasures } from '../lib/data';
 import { markExported, backupStatus, localDate } from '../lib/history';
 import { getSyncState, setCode, newCode, formatCode, isValidCode, syncNow } from '../lib/sync';
 import { fr, plural } from '../lib/format';
@@ -16,6 +16,31 @@ function ago(ms) {
   const h = Math.floor(min / 60);
   if (h < 24) return `il y a ${h} h`;
   return `il y a ${plural(Math.floor(h / 24), 'jour')}`;
+}
+
+/**
+ * Share the file when the device can (phone share sheet: Fichiers, Mail…),
+ * otherwise download it.
+ */
+async function shareOrDownload(filename, content) {
+  const file = new File([content], filename, { type: 'application/json' });
+  if (navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title: filename });
+      return 'partagé';
+    } catch (e) {
+      if (e?.name === 'AbortError') return null;
+    }
+  }
+  const url = URL.createObjectURL(file);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return 'téléchargé';
 }
 
 function SyncCard() {
@@ -148,17 +173,12 @@ export default function ReglagesPage() {
 
   if (!data) return <LoadingScreen />;
 
-  const exportJson = () => {
-    const blob = new Blob([JSON.stringify(toBackup(readAll()), null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `chocolate-${localDate()}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+  const exportJson = async () => {
+    const result = await shareOrDownload(`chocolate-${localDate()}.json`, JSON.stringify(toBackup(readAll()), null, 2));
+    if (!result) return;
     markExported();
     setBackup(backupStatus(data.history));
-    setInfo('Fichier exporté.');
+    setInfo(`Fichier ${result}.`);
   };
 
   const importJson = async (e) => {
@@ -172,8 +192,12 @@ export default function ReglagesPage() {
       const merged = mergeData(local, incoming);
       writeAll(merged);
       reload();
-      const added = merged.history.length - local.history.length;
-      setInfo(added > 0 ? `${plural(added, 'séance')} ajoutée${added > 1 ? 's' : ''}.` : 'Rien de nouveau dans ce fichier.');
+      const sessions = merged.history.length - local.history.length;
+      const weighIns = liveMeasures(merged.measures).length - liveMeasures(local.measures).length;
+      const parts = [];
+      if (sessions > 0) parts.push(`${plural(sessions, 'séance')} ajoutée${sessions > 1 ? 's' : ''}`);
+      if (weighIns > 0) parts.push(`${plural(weighIns, 'pesée')} ajoutée${weighIns > 1 ? 's' : ''}`);
+      setInfo(parts.length ? `${parts.join(', ')}.` : 'Rien de nouveau dans ce fichier.');
     } catch {
       setInfo('Fichier illisible.');
     }

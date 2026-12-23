@@ -121,10 +121,89 @@ describe('backup', () => {
 
 describe('measures', () => {
   it('keeps one weigh-in per day, sorted', () => {
-    let m = withMeasure([], '2026-12-20', '81,05');
-    m = withMeasure(m, '2026-12-13', 80.6);
-    m = withMeasure(m, '2026-12-20', 81.2);
-    expect(m).toEqual([{ date: '2026-12-13', kg: 80.6 }, { date: '2026-12-20', kg: 81.2 }]);
+    let m = withMeasure([], '2026-12-20', '81,05', 1);
+    m = withMeasure(m, '2026-12-13', 80.6, 2);
+    m = withMeasure(m, '2026-12-20', 81.2, 3);
+    expect(m).toEqual([{ date: '2026-12-13', kg: 80.6, maj: 2 }, { date: '2026-12-20', kg: 81.2, maj: 3 }]);
     expect(withMeasure(m, '2026-12-21', 'abc')).toEqual(m);
+  });
+});
+
+describe('deletions survive a sync', () => {
+  it('does not bring a deleted weigh-in back', async () => {
+    const { withoutMeasure, liveMeasures } = await import('../app/lib/data');
+    const server = [{ date: '2026-12-20', kg: 18.05, maj: 100 }];
+    const phone = withoutMeasure(server, '2026-12-20', 200);
+    const merged = mergeData({ measures: phone, history: [] }, { measures: server, history: [] });
+    expect(liveMeasures(merged.measures)).toEqual([]);
+    // typed again later: the new value wins over the deletion marker
+    const again = withMeasure(merged.measures, '2026-12-20', 81.05, 300);
+    expect(liveMeasures(mergeData({ measures: again, history: [] }, { measures: phone, history: [] }).measures)).toEqual([{ date: '2026-12-20', kg: 81.05, maj: 300 }]);
+  });
+
+  it('reads weigh-ins without a change date (file written by hand)', () => {
+    const merged = mergeData({ measures: [], history: [] }, fromBackup({ seances: [], mesures: [{ date: '2026-06-21', kg: 80.5 }] }));
+    expect(merged.measures).toEqual([{ date: '2026-06-21', kg: 80.5 }]);
+  });
+
+  it('does not bring a deleted program back', () => {
+    const merged = mergeData(
+      { history: [], steps: [{ id: 1, name: 'Tractions' }], profiles: [], deletedProfiles: ['old'], activeProfileId: null },
+      { history: [], profiles: [{ id: 'old', name: 'Haut A', steps: [] }, { id: 'new', name: 'Jambes', steps: [] }] }
+    );
+    expect(merged.profiles.map((p) => p.id)).toEqual(['new']);
+  });
+});
+
+describe('catalogue guesses', () => {
+  it('classifies a longer name from the shipped one it starts with', () => {
+    expect(ensureEntry([], 'Développé incliné haltères à 30°').entry).toMatchObject({ groupe: 'pectoraux', charge: 'haltere', aClasser: false });
+    expect(ensureEntry([], 'Mollets debout sur une marche').entry.groupe).toBe('mollets');
+    expect(ensureEntry([], 'Développé couché haltères').entry.charge).toBe('haltere');
+    expect(ensureEntry([], 'Squatteur fou').entry.aClasser).toBe(true);
+  });
+});
+
+describe('program edits travel between devices', () => {
+  const v1 = { id: 'p1', name: 'Haut', steps: [{ id: 1, name: 'Tractions', repetition: 6 }], cyclesNumber: 1, createdAt: 1, updatedAt: 10 };
+  const v2 = { ...v1, steps: [{ id: 1, name: 'Tractions', repetition: 6, max: 10 }], updatedAt: 20 };
+
+  it('takes the most recently edited version, and the running program follows', () => {
+    const merged = mergeData({ history: [], steps: v1.steps, cycles: 1, profiles: [v1], activeProfileId: 'p1' }, { history: [], profiles: [v2] });
+    expect(merged.profiles[0].steps[0].max).toBe(10);
+    expect(merged.steps[0].max).toBe(10);
+  });
+
+  it('keeps the local version when it is the newest', () => {
+    const merged = mergeData({ history: [], steps: v2.steps, cycles: 1, profiles: [v2], activeProfileId: 'p1' }, { history: [], profiles: [v1] });
+    expect(merged.profiles[0].steps[0].max).toBe(10);
+    expect(merged.steps[0].max).toBe(10);
+  });
+});
+
+describe('a rename survives a sync', () => {
+  it('does not bring the old name back from the other device', () => {
+    const before = { ...planMigration({ steps, history }), steps, profiles: [{ id: 'p', steps, createdAt: 1 }], history, activeProfileId: 'p' };
+    const phone = renameInData(before, 'Tractions', 'Tractions pronation', 500);
+    const other = { ...before, history: [...history, { id: 'seance_0', date: '2026-11-01', exercices: [{ nom: 'Tractions', unite: 'reps', series: [{ reps: 6, kg: 0 }] }] }] };
+    const renamed = renameInData(other, 'Tractions', 'Tractions pronation', 500);
+    // phone renamed, the server copy still has the old names everywhere
+    const merged = mergeData(phone, before);
+    expect(merged.catalogue.map((e) => e.nom)).not.toContain('Tractions');
+    expect(merged.steps[0].name).toBe('Tractions pronation');
+    // the other device, still on the old names, receives the rename
+    const onOther = mergeData(before, phone);
+    expect(onOther.profiles[0].steps[0].name).toBe('Tractions pronation');
+    expect(onOther.steps[0].name).toBe('Tractions pronation');
+    expect(onOther.catalogue.map((e) => e.nom)).not.toContain('Tractions');
+    expect(renamed.history[1].modifie_le).toBe(500);
+    expect(mergeData(other, renamed).history.every((s) => s.exercices.every((e) => e.nom !== 'Tractions'))).toBe(true);
+  });
+
+  it('keeps a classification made on the other device', () => {
+    const base = planMigration({ history }).catalogue;
+    const classified = base.map((e) => ({ ...e, groupe: 'pectoraux', aClasser: false, maj: 9 }));
+    const merged = mergeData({ history, catalogue: base }, { history, catalogue: classified });
+    expect(merged.catalogue[0]).toMatchObject({ groupe: 'pectoraux', aClasser: false });
   });
 });

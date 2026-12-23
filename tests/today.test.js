@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { dayTargets, applyTargets, formFromLog, logKey, plannedSet } from '../app/lib/today';
+import { dayTargets, applyTargets, formFromLog, logKey, plannedSet, currentSet } from '../app/lib/today';
 import { flattenSteps } from '../app/lib/flattenSteps';
 
 const steps = [
@@ -52,5 +52,14 @@ describe('workout log', () => {
     const gainage = form.find((r) => r.nom === 'Gainage');
     expect(gainage).toMatchObject({ unite: 's', valeurs: ['40', '40'], kgs: ['', ''] });
     expect(logKey(1, flat.find((s) => s.name === 'Gainage'))).toBe('1|2|1|0');
+  });
+
+  it('carries a corrected load to the following sets of the exercise', () => {
+    const day = applyTargets(steps, history);
+    const dc = flattenSteps(day).filter((s) => s.name === 'Développé couché haltères');
+    const log = { [logKey(1, dc[0])]: { value: 13, kg: 22 } };
+    expect(currentSet(log, 1, dc[1])).toEqual({ unite: 'reps', value: 13, kg: 22 });
+    expect(currentSet({}, 1, dc[1]).kg).toBe(24);
+    expect(formFromLog(day, 1, log).find((r) => r.nom === 'Développé couché haltères').kgs).toEqual(['22', '22', '22']);
   });
 });

@@ -233,8 +233,11 @@ export function weightTrend(measures, span = 4) {
   });
 }
 
-/** Estimated duration of a program in minutes (work at ~40 s per set + rests). */
-export function estimateMinutes(executionSteps, secondsPerSet = 40) {
+/**
+ * Estimated duration of a program in minutes: the rests, plus ~75 s per set
+ * (the set itself, changing the load, getting in place).
+ */
+export function estimateMinutes(executionSteps, secondsPerSet = 75) {
   let total = 0;
   for (const step of executionSteps || []) total += step.duration ? Number(step.duration) : secondsPerSet;
   return Math.round(total / 60);

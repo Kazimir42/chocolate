@@ -18,6 +18,7 @@ export const STORAGE_KEYS = {
   DATA_VERSION: 'data_version',
   SYNC: 'sync_state',
   DELETED: 'deleted_sessions',
+  DELETED_PROFILES: 'deleted_profiles',
   LOG: 'workout_log',
 };
 

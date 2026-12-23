@@ -80,6 +80,16 @@ export default function StepsPage() {
   };
 
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  // Selected once the deletion has been applied to the profile list
+  const selectAfterDelete = useRef(null);
+  useEffect(() => {
+    const id = selectAfterDelete.current;
+    if (!id || !profiles.some((p) => p.id === id)) return;
+    selectAfterDelete.current = null;
+    const profile = loadProfile(id);
+    if (profile) loadWorkout(profile.steps, profile.cyclesNumber);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profiles]);
 
   const handleProfileModalConfirm = (name) => {
     if (profileModal?.mode === 'create') {
@@ -92,7 +102,15 @@ export default function StepsPage() {
 
   const handleDeleteActiveProfile = () => {
     if (activeProfileId) {
+      // Fall back on another saved workout instead of leaving the deleted
+      // one's exercises on screen
+      const next = profiles.find((p) => p.id !== activeProfileId);
       deleteProfile(activeProfileId);
+      if (next) {
+        selectAfterDelete.current = next.id;
+      } else {
+        loadWorkout([], DEFAULT_CYCLES_NUMBER);
+      }
       setShowDeleteConfirm(false);
     }
   };

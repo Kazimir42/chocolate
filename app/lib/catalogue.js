@@ -102,9 +102,16 @@ export function findEntry(catalogue, nom) {
 
 function findBase(nom) {
   const key = normalizeName(nom);
-  // Exact match first, then a shipped name the typed one starts with
-  // ("Développé incliné 30°" → "Développé incliné haltères" is NOT guessed)
-  return BASE_EXERCISES.find((b) => normalizeName(b.nom) === key) || null;
+  const exact = BASE_EXERCISES.find((b) => normalizeName(b.nom) === key);
+  if (exact) return exact;
+  // Else the longest shipped name the typed one starts with, on a word
+  // boundary: "Développé incliné haltères à 30°", "Mollets debout sur une marche"
+  let best = null;
+  for (const b of BASE_EXERCISES) {
+    const base = normalizeName(b.nom);
+    if (key.startsWith(`${base} `) && (!best || base.length > normalizeName(best.nom).length)) best = b;
+  }
+  return best;
 }
 
 let counter = 0;
@@ -186,7 +193,7 @@ export function saveCatalogue(catalogue) {
 export function updateEntry(id, patch) {
   const next = getCatalogue().map((e) => {
     if (e.id !== id) return e;
-    const merged = { ...e, ...patch };
+    const merged = { ...e, ...patch, maj: Date.now() };
     return { ...merged, aClasser: !merged.groupe };
   });
   saveCatalogue(next);

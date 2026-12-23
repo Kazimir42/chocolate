@@ -124,7 +124,8 @@ export function buildSession({ exercises, profile, durationMin, note, now = new 
   const session = {
     id: base?.id ?? `seance_${now.getTime()}`,
     date: date || base?.date || localDate(now),
-    heure: base ? base.heure ?? null : localTime(now),
+    // A session noted afterwards for another day has no known time
+    heure: base ? base.heure ?? null : date && date !== localDate(now) ? null : localTime(now),
     profil: base ? base.profil ?? null : profile?.name ?? null,
     profileId: base ? base.profileId ?? null : profile?.id ?? null,
     duree_min: toNumber(durationMin),

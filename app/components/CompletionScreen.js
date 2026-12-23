@@ -84,7 +84,7 @@ export function CompletionScreen({ onRestart, onRecord, isSaved = false, update 
             className={`btn ${onRecord ? 'border border-bg/40 text-bg' : 'bg-bg text-ink'}`}
             onClick={onRestart}
           >
-            Refaire la séance
+            {isSaved ? 'Retour à l’accueil' : 'Recommencer sans enregistrer'}
           </button>
         )}
         <Link href="/progres" className="btn border border-bg/40 text-bg">

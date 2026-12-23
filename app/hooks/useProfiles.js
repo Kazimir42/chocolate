@@ -33,6 +33,7 @@ export function useProfiles() {
       steps,
       cyclesNumber,
       createdAt: now,
+      updatedAt: now,
     };
 
     const updated = [...profiles, newProfile];
@@ -62,6 +63,9 @@ export function useProfiles() {
     const updated = profiles.filter((p) => p.id !== id);
     setProfiles(updated);
     setStorageItem(STORAGE_KEYS.PROFILES, updated);
+    // Remembered so a sync never brings a deleted program back
+    const deleted = getStorageItem(STORAGE_KEYS.DELETED_PROFILES, []);
+    if (!deleted.includes(id)) setStorageItem(STORAGE_KEYS.DELETED_PROFILES, [...deleted, id]);
 
     if (activeProfileId === id) {
       setActiveProfileId(null);
@@ -72,7 +76,7 @@ export function useProfiles() {
   // Update a profile
   const updateProfile = useCallback((id, newName) => {
     const updated = profiles.map((p) =>
-      p.id === id ? { ...p, name: newName } : p
+      p.id === id ? { ...p, name: newName, updatedAt: Date.now() } : p
     );
     setProfiles(updated);
     setStorageItem(STORAGE_KEYS.PROFILES, updated);
@@ -82,7 +86,7 @@ export function useProfiles() {
   // Reads the stored list so it never overwrites a fresher one.
   const replaceProfileSteps = useCallback((id, steps) => {
     const stored = getStorageItem(STORAGE_KEYS.PROFILES, []);
-    const updated = stored.map((p) => (p.id === id ? { ...p, steps } : p));
+    const updated = stored.map((p) => (p.id === id ? { ...p, steps, updatedAt: Date.now() } : p));
     setProfiles(updated);
     setStorageItem(STORAGE_KEYS.PROFILES, updated);
   }, []);
@@ -96,8 +100,13 @@ export function useProfiles() {
   // Sync the active profile with current workout data
   const syncActiveProfile = useCallback((steps, cyclesNumber) => {
     if (!activeProfileId) return;
+    // Only a real change counts as an edit: the date decides which device
+    // wins at the next sync, and merely opening a program must not bump it
+    const current = profiles.find((p) => p.id === activeProfileId);
+    if (!current) return;
+    if (JSON.stringify([current.steps, current.cyclesNumber]) === JSON.stringify([steps, cyclesNumber])) return;
     const updated = profiles.map((p) =>
-      p.id === activeProfileId ? { ...p, steps, cyclesNumber } : p
+      p.id === activeProfileId ? { ...p, steps, cyclesNumber, updatedAt: Date.now() } : p
     );
     setProfiles(updated);
     setStorageItem(STORAGE_KEYS.PROFILES, updated);

@@ -1,14 +1,14 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useWorkout, useProfiles } from './hooks';
 import { getHistory, parseWeight } from './lib/history';
 import { planProgramUpdate } from './lib/programUpdate';
-import { dayTargets, logKey, plannedSet } from './lib/today';
+import { dayTargets, logKey, currentSet } from './lib/today';
 import { estimateMinutes } from './lib/progress';
 import { getSettings, runMigration } from './lib/data';
-import { syncSoon } from './lib/sync';
+import { syncSoon, syncNow, getSyncState } from './lib/sync';
 import { isRestStep } from './lib/flattenSteps';
 import { longDate, valuesLabel, loadLabel, shortDate } from './lib/format';
 import { localDate } from './lib/history';
@@ -84,10 +84,27 @@ export default function Home() {
   const [started, setStarted] = useState(false);
   const [settings, setSettings] = useState({ maxMinutes: 45 });
 
+  // Two taps to stop a workout: the button sits next to the sound toggle
+  const [confirmStop, setConfirmStop] = useState(false);
+  const inSessionRef = useRef(false);
+
   useEffect(() => {
     runMigration();
     setSettings(getSettings());
+    // Other device first: pull at launch, and show what came in — unless a
+    // workout is already running on this one
+    if (getSyncState().code) {
+      syncNow().then((result) => {
+        if (result.ok && (result.programChanged || result.added > 0) && !inSessionRef.current) window.location.reload();
+      });
+    }
   }, []);
+
+  useEffect(() => {
+    if (!confirmStop) return undefined;
+    const id = setTimeout(() => setConfirmStop(false), 3000);
+    return () => clearTimeout(id);
+  }, [confirmStop]);
 
   const handleRecorded = (session) => {
     markRecorded();
@@ -117,6 +134,7 @@ export default function Home() {
   };
 
   const handleRestart = () => {
+    setConfirmStop(false);
     setIsEditingRecord(false);
     setProgramUpdate(null);
     setStarted(false);
@@ -162,6 +180,7 @@ export default function Home() {
 
   // Home of the workout: pick the program, read the targets, start
   const inSession = started || !isPristine || timer.isRunning || timer.elapsed > 0;
+  inSessionRef.current = inSession || isEnded;
   if (!inSession) {
     const estimate = estimateMinutes(executionSteps) * Math.max(1, cyclesNumber);
     const tooLong = settings.maxMinutes && estimate > settings.maxMinutes;
@@ -229,6 +248,11 @@ export default function Home() {
         <Link href="/libre" className="btn btn-ghost text-center">
           Noter une séance libre
         </Link>
+        {steps.length === 0 && profiles.length === 0 && (
+          <Link href="/reglages" className="text-[12px] text-muted underline underline-offset-2 text-center min-h-[44px] flex items-center justify-center">
+            J’ai déjà un carnet sur un autre appareil
+          </Link>
+        )}
       </Screen>
     );
   }
@@ -248,8 +272,9 @@ export default function Home() {
     }
   }
   const adjustKey = adjustStep ? logKey(currentCycle, adjustStep) : null;
-  const adjustPlanned = adjustStep ? plannedSet(adjustStep) : null;
-  const adjustDone = adjustKey ? log[adjustKey] : null;
+  const adjustSet = adjustStep ? currentSet(log, currentCycle, adjustStep) : null;
+  // Load shown under the exercise name: follows a correction made on an earlier set
+  const shownKg = (step) => (step && !isRestStep(step) ? currentSet(log, currentCycle, step).kg : null);
 
   // The accent color encodes the state: orange = work, blue = rest
   const accentBg = isResting ? 'bg-rest' : 'bg-work';
@@ -294,11 +319,12 @@ export default function Home() {
               className="p-3 text-muted"
               onClick={(e) => {
                 e.stopPropagation();
-                handleRestart();
+                if (confirmStop) handleRestart();
+                else setConfirmStop(true);
               }}
-              aria-label="Arrêter la séance et revenir à l’accueil"
+              aria-label={confirmStop ? 'Confirmer : arrêter la séance' : 'Arrêter la séance et revenir à l’accueil'}
             >
-              <RestartIcon />
+              {confirmStop ? <span className="eyebrow !text-danger">Arrêter ?</span> : <RestartIcon />}
             </button>
             <button
               className="p-3 text-muted"
@@ -333,15 +359,15 @@ export default function Home() {
             remaining={timer.remaining}
             size="large"
             isRunning={timer.isRunning}
-            weight={parseWeight(currentStep?.weight)}
+            weight={shownKg(currentStep)}
           />
           {adjustStep && (
             <SetAdjust
               title={isResting ? `Série faite · ${adjustStep.name}` : 'Ce que tu fais vraiment'}
-              unite={adjustPlanned.unite}
-              value={adjustDone?.value ?? adjustPlanned.value}
-              kg={adjustDone?.kg ?? adjustPlanned.kg}
-              onChange={(entry) => logSet(adjustKey, entry, { value: adjustPlanned.value, kg: adjustPlanned.kg })}
+              unite={adjustSet.unite}
+              value={adjustSet.value}
+              kg={adjustSet.kg}
+              onChange={(entry) => logSet(adjustKey, entry, { value: adjustSet.value, kg: adjustSet.kg })}
             />
           )}
         </div>
@@ -386,7 +412,7 @@ export default function Home() {
       <div className="w-full bg-surface border-t border-line px-5 py-4 flex flex-col gap-2 shrink-0">
         <p className="eyebrow">{upcomingLabel}</p>
         {upcoming ? (
-          <StepDisplay step={upcoming} remaining={null} size="small" weight={parseWeight(upcoming?.weight)} />
+          <StepDisplay step={upcoming} remaining={null} size="small" weight={nextStep ? shownKg(upcoming) : parseWeight(upcoming?.weight)} />
         ) : (
           <p className="display-name text-2xl text-work">Fin de la séance</p>
         )}
