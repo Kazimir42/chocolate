@@ -40,6 +40,12 @@ async function openStore() {
   }
 }
 
+// The store must never keep the phone waiting until the platform kills
+// the request (30 s): give up early and say so
+const STORE_TIMEOUT_MS = 8000;
+const within = (promise) =>
+  Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error('stockage_lent')), STORE_TIMEOUT_MS))]);
+
 const json = (body, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 
 export async function POST(request) {
@@ -58,15 +64,15 @@ export async function POST(request) {
   try {
     const store = await openStore();
     if (body.action === 'pull') {
-      return json({ data: (await store.get(key)) ?? null });
+      return json({ data: (await within(store.get(key))) ?? null });
     }
     if (body.action === 'push') {
       if (!body.data || !Array.isArray(body.data.seances)) return json({ error: 'donnees_invalides' }, 400);
-      await store.set(key, body.data);
+      await within(store.set(key, body.data));
       return json({ ok: true });
     }
     return json({ error: 'action_inconnue' }, 400);
-  } catch {
-    return json({ error: 'stockage_indisponible' }, 503);
+  } catch (error) {
+    return json({ error: error?.message === 'stockage_lent' ? 'stockage_lent' : 'stockage_indisponible' }, 503);
   }
 }

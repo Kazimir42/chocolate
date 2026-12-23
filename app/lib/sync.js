@@ -46,19 +46,46 @@ export function setCode(code) {
   return saveSyncState({ code: code ? cleanCode(code) : null, lastSync: null, error: null });
 }
 
-async function call(body) {
-  const response = await fetch('/api/sync', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
+const CALL_TIMEOUT_MS = 12000;
+
+async function callOnce(body) {
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), CALL_TIMEOUT_MS);
+  let response;
+  try {
+    response = await fetch('/api/sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: abort.signal,
+    });
+  } catch (error) {
+    throw new Error(error?.name === 'AbortError' ? 'trop_long' : 'hors_ligne');
+  } finally {
+    clearTimeout(timer);
+  }
   const result = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(result.error || `erreur_${response.status}`);
   return result;
 }
 
+// Pull and push are both safe to repeat: one more try when the server is slow
+const RETRY = ['trop_long', 'stockage_lent', 'stockage_indisponible', 'erreur_502', 'erreur_504'];
+
+async function call(body) {
+  try {
+    return await callOnce(body);
+  } catch (error) {
+    if (!RETRY.includes(error.message)) throw error;
+    return callOnce(body);
+  }
+}
+
 const ERRORS = {
   stockage_indisponible: 'La sauvegarde en ligne ne répond pas. Tes données restent sur ce téléphone.',
+  stockage_lent: 'La sauvegarde en ligne est trop lente à répondre. Tes données restent sur ce téléphone, réessaie dans une minute.',
+  trop_long: 'Le serveur met trop de temps à répondre. Tes données restent sur ce téléphone, réessaie dans une minute.',
+  hors_ligne: 'Pas de connexion : la synchro reprendra plus tard.',
   code_invalide: 'Ce code n’est pas valide.',
   trop_gros: 'Le carnet est trop gros pour la sauvegarde en ligne.',
 };
@@ -82,9 +109,10 @@ export async function syncNow() {
     await call({ action: 'push', code, data: toBackup(merged) });
     saveSyncState({ lastSync: Date.now(), error: null });
     if (typeof window !== 'undefined') window.dispatchEvent(new Event(DATA_EVENT));
-    return { ok: true, added: merged.history.length - local.history.length, programChanged };
+    return { ok: true, added: merged.history.length - local.history.length, total: merged.history.length, programChanged };
   } catch (error) {
-    const message = ERRORS[error.message] || 'Pas de connexion : la synchro reprendra plus tard.';
+    // An unknown failure is shown as it is, never dressed up as a network cut
+    const message = ERRORS[error.message] || `La synchro a échoué (${error.message || 'erreur inconnue'}). Tes données restent sur ce téléphone.`;
     saveSyncState({ error: message });
     return { ok: false, error: message };
   }

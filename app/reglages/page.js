@@ -49,6 +49,7 @@ function SyncCard() {
   const [typed, setTyped] = useState('');
   const [joining, setJoining] = useState(false);
   const [message, setMessage] = useState('');
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => setState(getSyncState()), []);
   if (!state) return null;
@@ -56,7 +57,8 @@ function SyncCard() {
   const run = async (label) => {
     setBusy(true);
     setMessage('');
-    const result = await syncNow();
+    // Never faster than the eye: the button must be seen working
+    const [result] = await Promise.all([syncNow(), new Promise((r) => setTimeout(r, 700))]);
     setState(getSyncState());
     setBusy(false);
     if (!result.ok) return setMessage(result.error);
@@ -65,7 +67,28 @@ function SyncCard() {
       window.location.reload();
       return;
     }
-    setMessage(result.added > 0 ? `${label} · ${plural(result.added, 'séance')} récupérée${result.added > 1 ? 's' : ''}` : label);
+    const time = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const got = result.added > 0 ? ` · ${plural(result.added, 'séance')} récupérée${result.added > 1 ? 's' : ''}` : '';
+    setMessage(`✓ ${label} à ${time}${got} · ${plural(result.total, 'séance')} en ligne`);
+  };
+
+  const copyCode = async () => {
+    const text = formatCode(state.code);
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      // Older browsers, or no clipboard permission
+      const area = document.createElement('textarea');
+      area.value = text;
+      area.style.position = 'fixed';
+      area.style.opacity = '0';
+      document.body.appendChild(area);
+      area.select();
+      document.execCommand('copy');
+      document.body.removeChild(area);
+    }
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
   };
 
   const activate = () => {
@@ -101,7 +124,12 @@ function SyncCard() {
         <>
           <div className="flex flex-col gap-1">
             <p className="text-[11px] text-muted">Code de synchro</p>
-            <p className="digits text-lg text-ink select-all break-all">{formatCode(state.code)}</p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="digits text-lg text-ink select-all break-all">{formatCode(state.code)}</p>
+              <button type="button" className="btn btn-ghost shrink-0 px-3 py-1.5 text-sm" onClick={copyCode}>
+                {copied ? 'Copié ✓' : 'Copier'}
+              </button>
+            </div>
             <p className="text-[11px] leading-snug text-muted">
               Saisis ce code sur un autre appareil pour y retrouver tes séances. Qui a le code a accès au carnet : ne le partage pas.
             </p>
@@ -153,7 +181,7 @@ function SyncCard() {
         </>
       )}
       {(message || state.error) && (
-        <p className="text-[12px] text-muted" role="status">
+        <p className={`text-[13px] ${message.startsWith('✓') ? 'text-work' : 'text-ink'}`} role="status">
           {message || state.error}
         </p>
       )}
