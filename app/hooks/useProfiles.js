@@ -82,15 +82,6 @@ export function useProfiles() {
     setStorageItem(STORAGE_KEYS.PROFILES, updated);
   }, [profiles]);
 
-  // Replace a profile's steps (after "Mettre à jour la séance").
-  // Reads the stored list so it never overwrites a fresher one.
-  const replaceProfileSteps = useCallback((id, steps) => {
-    const stored = getStorageItem(STORAGE_KEYS.PROFILES, []);
-    const updated = stored.map((p) => (p.id === id ? { ...p, steps, updatedAt: Date.now() } : p));
-    setProfiles(updated);
-    setStorageItem(STORAGE_KEYS.PROFILES, updated);
-  }, []);
-
   // Deselect the active profile
   const deselectProfile = useCallback(() => {
     setActiveProfileId(null);
@@ -121,6 +112,5 @@ export function useProfiles() {
     updateProfile,
     deselectProfile,
     syncActiveProfile,
-    replaceProfileSteps,
   };
 }

@@ -290,14 +290,6 @@ export function useWorkout() {
 
   const markRecorded = useCallback(() => setIsRecorded(true), []);
 
-  // New targets for the same program (after "Mettre à jour la séance"):
-  // the current screen stays as it is, the next run uses the new steps
-  const replaceSteps = useCallback((newSteps) => {
-    const migrated = migrateSteps(newSteps || []);
-    setSteps(migrated);
-    setStorageItem(STORAGE_KEYS.STEPS, migrated);
-  }, []);
-
   // Switch to another program (profile) before starting
   const loadProgram = useCallback((newSteps, newCycles) => {
     isNavigating.current = false;
@@ -336,7 +328,6 @@ export function useWorkout() {
     durationMin,
     isRecorded,
     markRecorded,
-    replaceSteps,
     timer,
     soundEnabled,
     toggleSound,

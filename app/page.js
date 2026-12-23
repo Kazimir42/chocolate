@@ -4,7 +4,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useWorkout, useProfiles } from './hooks';
 import { getHistory, parseWeight } from './lib/history';
-import { planProgramUpdate } from './lib/programUpdate';
 import { dayTargets, logKey, currentSet } from './lib/today';
 import { estimateMinutes } from './lib/progress';
 import { getSettings, runMigration } from './lib/data';
@@ -40,7 +39,7 @@ function Elapsed({ startedAt, maxMinutes }) {
 }
 
 export default function Home() {
-  const { profiles, activeProfileId, loadProfile, replaceProfileSteps } = useProfiles();
+  const { profiles, activeProfileId, loadProfile } = useProfiles();
   const activeProfile = profiles.find((p) => p.id === activeProfileId);
 
   const {
@@ -66,7 +65,6 @@ export default function Home() {
     durationMin,
     isRecorded,
     markRecorded,
-    replaceSteps,
     timer,
     soundEnabled,
     toggleSound,
@@ -78,8 +76,6 @@ export default function Home() {
 
   // End-of-workout recording form open or not (saved state lives in useWorkout)
   const [isEditingRecord, setIsEditingRecord] = useState(false);
-  // "Mettre à jour la séance" offer for the session just recorded
-  const [programUpdate, setProgramUpdate] = useState(null); // { steps, changes, applied }
   // "Commencer" was tapped: leave the home screen for the timer
   const [started, setStarted] = useState(false);
   const [settings, setSettings] = useState({ maxMinutes: 45 });
@@ -106,18 +102,10 @@ export default function Home() {
     return () => clearTimeout(id);
   }, [confirmStop]);
 
-  const handleRecorded = (session) => {
+  const handleRecorded = () => {
     markRecorded();
     setIsEditingRecord(false);
-    setProgramUpdate({ ...planProgramUpdate(steps, session), applied: false });
     syncSoon();
-  };
-
-  const applyProgramUpdate = () => {
-    if (!programUpdate) return;
-    replaceSteps(programUpdate.steps);
-    if (activeProfileId) replaceProfileSteps(activeProfileId, programUpdate.steps);
-    setProgramUpdate({ ...programUpdate, applied: true });
   };
 
   // Targets of the day, shown on the home screen before starting
@@ -136,7 +124,6 @@ export default function Home() {
   const handleRestart = () => {
     setConfirmStop(false);
     setIsEditingRecord(false);
-    setProgramUpdate(null);
     setStarted(false);
     restartWorkout();
   };
@@ -172,7 +159,6 @@ export default function Home() {
           onRestart={handleRestart}
           onRecord={() => setIsEditingRecord(true)}
           isSaved={isRecorded}
-          update={programUpdate && { ...programUpdate, onApply: applyProgramUpdate }}
         />
       </main>
     );
