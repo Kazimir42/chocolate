@@ -4,10 +4,11 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useWorkout, useProfiles } from './hooks';
 import { getHistory, lastWeights, weightForStep } from './lib/history';
+import { planProgramUpdate } from './lib/programUpdate';
 import { StepDisplay, ProgressInfo, CompletionScreen, RecordSession, LoadingScreen, ListIcon, SkipIcon, PreviousIcon, RestartIcon, SoundOnIcon, SoundOffIcon } from './components';
 
 export default function Home() {
-  const { profiles, activeProfileId, loadProfile } = useProfiles();
+  const { profiles, activeProfileId, loadProfile, replaceProfileSteps } = useProfiles();
   const activeProfile = profiles.find((p) => p.id === activeProfileId);
 
   const {
@@ -29,6 +30,7 @@ export default function Home() {
     durationMin,
     isRecorded,
     markRecorded,
+    replaceSteps,
     timer,
     soundEnabled,
     toggleSound,
@@ -40,6 +42,21 @@ export default function Home() {
 
   // End-of-workout recording form open or not (saved state lives in useWorkout)
   const [isEditingRecord, setIsEditingRecord] = useState(false);
+  // "Mettre à jour la séance" offer for the session just recorded
+  const [programUpdate, setProgramUpdate] = useState(null); // { steps, changes, applied }
+
+  const handleRecorded = (session) => {
+    markRecorded();
+    setIsEditingRecord(false);
+    setProgramUpdate({ ...planProgramUpdate(steps, session), applied: false });
+  };
+
+  const applyProgramUpdate = () => {
+    if (!programUpdate) return;
+    replaceSteps(programUpdate.steps);
+    if (activeProfileId) replaceProfileSteps(activeProfileId, programUpdate.steps);
+    setProgramUpdate({ ...programUpdate, applied: true });
+  };
 
   // Weight to show for each exercise: last recorded, else the config one.
   // Recomputed after a save so the next round shows the new weights.
@@ -59,6 +76,7 @@ export default function Home() {
 
   const handleRestart = () => {
     setIsEditingRecord(false);
+    setProgramUpdate(null);
     restartWorkout();
   };
 
@@ -88,10 +106,7 @@ export default function Home() {
             profile={activeProfile}
             durationMin={durationMin}
             onCancel={() => setIsEditingRecord(false)}
-            onSaved={() => {
-              markRecorded();
-              setIsEditingRecord(false);
-            }}
+            onSaved={handleRecorded}
           />
         </main>
       );
@@ -102,6 +117,7 @@ export default function Home() {
           onRestart={handleRestart}
           onRecord={() => setIsEditingRecord(true)}
           isSaved={isRecorded}
+          update={programUpdate && { ...programUpdate, onApply: applyProgramUpdate }}
         />
       </main>
     );

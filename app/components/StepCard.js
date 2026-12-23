@@ -5,7 +5,7 @@ import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { DragHandleIcon, TrashIcon, CopyIcon } from './icons';
 import { NumberStepper, ModeSwitch, secondsHint } from './NumberStepper';
-import { isRestStep } from '../lib/flattenSteps';
+import { isRestStep, resizeRepsBySet } from '../lib/flattenSteps';
 
 /**
  * Card component for editing a workout step.
@@ -26,11 +26,36 @@ export const StepCard = memo(function StepCard({ step, onUpdate, onDelete, onDup
   const setTimed = (timed) => {
     if (timed) {
       set('repetition', null);
+      set('repsBySet', null);
       set('duration', step.duration || 30);
     } else {
       set('duration', null);
       set('repetition', step.repetition || 8);
     }
+  };
+
+  // Reps per series: an option, off by default (one value for all series)
+  const sets = Math.max(1, step.sets || 1);
+  const perSet = Array.isArray(step.repsBySet);
+
+  const detailBySet = () => set('repsBySet', Array.from({ length: sets }, () => step.repetition || 8));
+  const sameForAll = () => {
+    set('repetition', step.repsBySet?.find((v) => v) || step.repetition || 8);
+    set('repsBySet', null);
+  };
+  const setSeriesReps = (index, value) => {
+    const next = [...step.repsBySet];
+    next[index] = value;
+    set('repsBySet', next);
+    // The common value stays filled: it marks the exercise as counted in reps
+    set('repetition', next.find((v) => v) || step.repetition || 8);
+  };
+  const setSets = (value) => {
+    const count = Math.max(1, value || 1);
+    set('sets', count);
+    if (!perSet) return;
+    if (count === 1) sameForAll();
+    else set('repsBySet', resizeRepsBySet(step.repsBySet, count, step.repetition));
   };
 
   return (
@@ -110,17 +135,50 @@ export const StepCard = memo(function StepCard({ step, onUpdate, onDelete, onDup
               start={30}
               emptyBelowMin
             />
+          ) : perSet ? (
+            <div className="col-span-2 flex flex-col gap-2">
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="eyebrow">Répétitions par série</span>
+                <button type="button" className="text-xs text-muted underline underline-offset-2 py-1" onClick={sameForAll}>
+                  Mêmes reps partout
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-x-3 gap-y-2">
+                {step.repsBySet.map((reps, i) => (
+                  <NumberStepper
+                    key={i}
+                    id={`step-repetition-${step.id}-${i}`}
+                    label={`S${i + 1}`}
+                    inputLabel={`Répétitions de la série ${i + 1}`}
+                    value={reps ?? null}
+                    onChange={(v) => setSeriesReps(i, v)}
+                    min={1}
+                    max={999}
+                    start={step.repetition || 8}
+                    emptyBelowMin
+                    compact
+                  />
+                ))}
+              </div>
+            </div>
           ) : (
-            <NumberStepper
-              id={`step-repetition-${step.id}`}
-              label="Répétitions"
-              value={step.repetition ?? null}
-              onChange={(v) => set('repetition', v)}
-              min={1}
-              max={999}
-              start={8}
-              emptyBelowMin
-            />
+            <div className="flex flex-col gap-1">
+              <NumberStepper
+                id={`step-repetition-${step.id}`}
+                label="Répétitions"
+                value={step.repetition ?? null}
+                onChange={(v) => set('repetition', v)}
+                min={1}
+                max={999}
+                start={8}
+                emptyBelowMin
+              />
+              {sets > 1 && (
+                <button type="button" className="self-start text-xs text-muted underline underline-offset-2 py-1" onClick={detailBySet}>
+                  Détailler par série
+                </button>
+              )}
+            </div>
           )}
           <NumberStepper
               id={`step-weight-${step.id}`}
@@ -139,7 +197,7 @@ export const StepCard = memo(function StepCard({ step, onUpdate, onDelete, onDup
             id={`step-sets-${step.id}`}
             label="Séries"
             value={step.sets ?? 1}
-            onChange={(v) => set('sets', Math.max(1, v || 1))}
+            onChange={setSets}
             min={1}
             max={99}
           />

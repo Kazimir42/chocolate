@@ -31,6 +31,27 @@ export function migrateSteps(steps) {
   });
 }
 
+/**
+ * Target reps of one series: the per-series value when the exercise is
+ * detailed by series (repsBySet), else the common repetition.
+ */
+export function repsForSet(step, setIndex) {
+  const own = Array.isArray(step?.repsBySet) ? step.repsBySet[setIndex] : null;
+  return own ?? step?.repetition ?? null;
+}
+
+/**
+ * Resize the per-series reps to a new number of series: extra series take
+ * the last value, removed ones are dropped. null stays null.
+ */
+export function resizeRepsBySet(repsBySet, sets, fallback) {
+  if (!Array.isArray(repsBySet)) return null;
+  const count = Math.max(1, sets || 1);
+  const result = repsBySet.slice(0, count);
+  while (result.length < count) result.push(result[result.length - 1] ?? fallback ?? null);
+  return result;
+}
+
 function makeRest(id, duration, meta = {}) {
   return {
     type: STEP_TYPES.EXERCISE,
@@ -113,13 +134,17 @@ export function flattenSteps(steps) {
       const sets = Math.max(1, step.sets || 1);
       const restSets = step.restBetweenSets || null;
 
+      // Timed exercises keep their duration; reps can differ per series
+      const repsAt = (s) => (step.repetition ? repsForSet(step, s) : step.repetition);
+
       if (sets === 1) {
-        result.push({ ...step, type: step.type || STEP_TYPES.EXERCISE });
+        result.push({ ...step, type: step.type || STEP_TYPES.EXERCISE, repetition: repsAt(0) });
       } else {
         for (let s = 0; s < sets; s++) {
           result.push({
             ...step,
             type: STEP_TYPES.EXERCISE,
+            repetition: repsAt(s),
             id: `${step.id}_s${s}`,
             _set: { setIndex: s, setCount: sets, parentName: step.name },
           });

@@ -1,6 +1,6 @@
 import { STORAGE_KEYS, STEP_TYPES } from './constants';
 import { getStorageItem, setStorageItem } from './storage';
-import { isRestStep, migrateSteps } from './flattenSteps';
+import { isRestStep, migrateSteps, repsForSet } from './flattenSteps';
 
 /**
  * Workout history: completed sessions saved locally, exportable as JSON
@@ -150,13 +150,14 @@ export function buildExercisesFromSteps(steps, cyclesNumber = 1) {
     const nom = (source.name || '').trim();
     if (!nom || isRestStep(source)) return;
     const unite = source.repetition ? 'reps' : source.duration ? 's' : 'reps';
-    const cible = unite === 'reps' ? source.repetition ?? null : source.duration ?? null;
     if (!byName.has(nom)) {
       byName.set(nom, { nom, unite, cibles: [], poids: null });
     }
     const entry = byName.get(nom);
     if (entry.poids === null) entry.poids = parseWeight(source.weight);
-    for (let i = 0; i < count; i++) entry.cibles.push(cible);
+    for (let i = 0; i < count; i++) {
+      entry.cibles.push(unite === 'reps' ? repsForSet(source, i) : source.duration ?? null);
+    }
   };
 
   for (let c = 0; c < cycles; c++) {
