@@ -12,6 +12,11 @@ export const STORAGE_KEYS = {
   SESSION: 'workout_session',
   HISTORY: 'workout_history',
   LAST_EXPORT: 'history_last_export',
+  CATALOGUE: 'catalogue',
+  MEASURES: 'measures',
+  SETTINGS: 'settings',
+  DATA_VERSION: 'data_version',
+  SYNC: 'sync_state',
 };
 
 // Timer constants
