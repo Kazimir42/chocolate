@@ -65,6 +65,9 @@ export function backupStatus(history) {
 export function deleteSession(id) {
   const updated = getHistory().filter((s) => s.id !== id);
   setStorageItem(STORAGE_KEYS.HISTORY, updated);
+  // Remembered so a sync never brings a deleted session back
+  const deleted = getStorageItem(STORAGE_KEYS.DELETED, []);
+  if (!deleted.includes(id)) setStorageItem(STORAGE_KEYS.DELETED, [...deleted, id]);
   return updated;
 }
 
@@ -273,27 +276,62 @@ export function formatWeight(kg) {
 /**
  * Turn the edited form into a session record.
  */
-export function buildSession({ exercises, profile, durationMin, note, now = new Date() }) {
-  return {
-    id: `seance_${now.getTime()}`,
-    date: localDate(now),
-    heure: localTime(now),
-    profil: profile?.name ?? null,
-    profileId: profile?.id ?? null,
+export function buildSession({ exercises, profile, durationMin, note, now = new Date(), date = null, libre = false, base = null }) {
+  const session = {
+    id: base?.id ?? `seance_${now.getTime()}`,
+    date: date || base?.date || localDate(now),
+    heure: base ? base.heure ?? null : localTime(now),
+    profil: base ? base.profil ?? null : profile?.name ?? null,
+    profileId: base ? base.profileId ?? null : profile?.id ?? null,
     duree_min: toNumber(durationMin),
     note: note?.trim() || null,
     exercices: exercises.map((ex) => {
-      const kg = toNumber(ex.kg);
+      // One load per series when the form gives them, else the common one
+      const kgAt = (i) => toNumber(ex.kgs ? ex.kgs[i] : ex.kg);
       return {
-        nom: ex.nom,
+        nom: (ex.nom || '').trim(),
         unite: ex.unite,
         series: ex.valeurs
-          .map(toNumber)
-          .filter((v) => v !== null)
-          .map((v) => (ex.unite === 's' ? (kg !== null ? { secondes: v, kg } : { secondes: v }) : { reps: v, kg })),
+          .map((v, i) => ({ v: toNumber(v), kg: kgAt(i) }))
+          .filter((s) => s.v !== null)
+          .map(({ v, kg }) => (ex.unite === 's' ? (kg !== null ? { secondes: v, kg } : { secondes: v }) : { reps: v, kg })),
       };
-    }).filter((ex) => ex.series.length > 0),
+    }).filter((ex) => ex.nom && ex.series.length > 0),
   };
+  if (libre || base?.libre) session.libre = true;
+  if (base) session.modifie_le = now.getTime();
+  return session;
+}
+
+/** Replace a session (edit) keeping its place in the history. */
+export function replaceSession(session) {
+  const updated = getHistory().map((s) => (s.id === session.id ? session : s));
+  const sorted = [...updated].sort((a, b) => `${a.date} ${a.heure || ''}`.localeCompare(`${b.date} ${b.heure || ''}`));
+  setStorageItem(STORAGE_KEYS.HISTORY, sorted);
+  return sorted;
+}
+
+/** Insert a session at its date (a free session can be dated in the past). */
+export function insertSession(session) {
+  const sorted = [...getHistory(), session].sort((a, b) =>
+    `${a.date} ${a.heure || ''}`.localeCompare(`${b.date} ${b.heure || ''}`)
+  );
+  setStorageItem(STORAGE_KEYS.HISTORY, sorted);
+  return sorted;
+}
+
+/** Form rows of an existing session, to edit it. */
+export function sessionToForm(session) {
+  return (session?.exercices || []).map((ex) => {
+    const key = ex.unite === 's' ? 'secondes' : 'reps';
+    return {
+      nom: ex.nom,
+      unite: ex.unite === 's' ? 's' : 'reps',
+      valeurs: (ex.series || []).map((s) => String(s[key] ?? '')),
+      kgs: (ex.series || []).map((s) => (s.kg === null || s.kg === undefined ? '' : String(s.kg))),
+      source: { type: 'seance' },
+    };
+  });
 }
 
 export function historyToJson(history) {

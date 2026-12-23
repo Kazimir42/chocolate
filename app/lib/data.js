@@ -124,6 +124,7 @@ export function readAll() {
     catalogue: getCatalogue(),
     measures: getMeasures(),
     settings: getSettings(),
+    deleted: getStorageItem(STORAGE_KEYS.DELETED, []),
   };
 }
 
@@ -136,6 +137,7 @@ export function writeAll(data) {
   saveCatalogue(data.catalogue || []);
   setStorageItem(STORAGE_KEYS.MEASURES, data.measures || []);
   setStorageItem(STORAGE_KEYS.SETTINGS, data.settings || DEFAULT_SETTINGS);
+  setStorageItem(STORAGE_KEYS.DELETED, data.deleted || []);
 }
 
 /** The backup file: French keys, exercise names in clear text. */
@@ -149,6 +151,7 @@ export function toBackup(data, now = new Date()) {
     programmes: data.profiles || [],
     programme_actif: { id: data.activeProfileId ?? null, etapes: data.steps || [], cycles: data.cycles || 1 },
     reglages: data.settings || DEFAULT_SETTINGS,
+    seances_supprimees: data.deleted || [],
   };
 }
 
@@ -165,6 +168,7 @@ export function fromBackup(file) {
     cycles: file.programme_actif?.cycles ?? null,
     activeProfileId: file.programme_actif?.id ?? null,
     settings: file.reglages && typeof file.reglages === 'object' ? file.reglages : null,
+    deleted: Array.isArray(file.seances_supprimees) ? file.seances_supprimees : [],
   };
 }
 

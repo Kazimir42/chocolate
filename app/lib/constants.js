@@ -17,6 +17,8 @@ export const STORAGE_KEYS = {
   SETTINGS: 'settings',
   DATA_VERSION: 'data_version',
   SYNC: 'sync_state',
+  DELETED: 'deleted_sessions',
+  LOG: 'workout_log',
 };
 
 // Timer constants
