@@ -192,3 +192,11 @@ export function updateEntry(id, patch) {
   saveCatalogue(next);
   return next;
 }
+
+/** Make sure every name has an entry (after saving a session or a program). */
+export function ensureNames(names) {
+  const current = getCatalogue();
+  const next = completeCatalogue(current, names);
+  if (next.length !== current.length) saveCatalogue(next);
+  return next;
+}

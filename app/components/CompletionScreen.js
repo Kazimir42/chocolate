@@ -87,11 +87,8 @@ export function CompletionScreen({ onRestart, onRecord, isSaved = false, update 
             Refaire la séance
           </button>
         )}
-        <Link
-          href="/steps"
-          className="btn border border-bg/40 text-bg"
-        >
-          Programme
+        <Link href="/progres" className="btn border border-bg/40 text-bg">
+          Voir mes progrès
         </Link>
       </div>
     </div>

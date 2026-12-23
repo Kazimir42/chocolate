@@ -10,3 +10,6 @@ export { RecordSession } from './RecordSession';
 export { HistoryPanel, HistoryTools, BackupNotice, formatDay } from './HistoryPanel';
 export * from './icons';
 export { TabBar, Screen, Row } from './TabBar';
+export { SetsEditor } from './SetsEditor';
+export { SetAdjust } from './SetAdjust';
+export { ExerciseNameInput } from './ExerciseNameInput';

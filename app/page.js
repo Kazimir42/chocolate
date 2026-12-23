@@ -1,11 +1,43 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useWorkout, useProfiles } from './hooks';
-import { getHistory, lastWeights, weightForStep } from './lib/history';
+import { getHistory, parseWeight } from './lib/history';
 import { planProgramUpdate } from './lib/programUpdate';
-import { StepDisplay, ProgressInfo, CompletionScreen, RecordSession, LoadingScreen, ListIcon, SkipIcon, PreviousIcon, RestartIcon, SoundOnIcon, SoundOffIcon } from './components';
+import { dayTargets, logKey, plannedSet } from './lib/today';
+import { estimateMinutes } from './lib/progress';
+import { getSettings, runMigration } from './lib/data';
+import { syncSoon } from './lib/sync';
+import { isRestStep } from './lib/flattenSteps';
+import { longDate, valuesLabel, loadLabel, shortDate } from './lib/format';
+import { localDate } from './lib/history';
+import { StepDisplay, ProgressInfo, CompletionScreen, RecordSession, LoadingScreen, Screen, SetAdjust, SkipIcon, PreviousIcon, RestartIcon, SoundOnIcon, SoundOffIcon } from './components';
+
+const HINTS = {
+  programme: () => 'Première fois : les valeurs du programme',
+  egaliser: (t) => `Amène toutes les séries au niveau de la meilleure (dernière fois ${valuesLabel(t.last, t.unite)})`,
+  plus: (t) => (t.unite === 's' ? '5 secondes de plus par série' : 'Une répétition de plus par série'),
+  max: () => 'Haut de la fourchette atteint : monte la charge si tu peux',
+};
+
+/** Minutes since the workout started, against the maximum set in Réglages. */
+function Elapsed({ startedAt, maxMinutes }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 10000);
+    return () => clearInterval(id);
+  }, []);
+  if (!startedAt) return null;
+  const minutes = Math.max(0, Math.floor((now - startedAt) / 60000));
+  const over = maxMinutes && minutes >= maxMinutes;
+  return (
+    <span className={over ? 'text-danger' : 'text-muted'}>
+      <span className={over ? '' : 'text-ink'}>{minutes} min</span>
+      {maxMinutes ? ` / ${maxMinutes}` : ''}
+    </span>
+  );
+}
 
 export default function Home() {
   const { profiles, activeProfileId, loadProfile, replaceProfileSteps } = useProfiles();
@@ -13,6 +45,10 @@ export default function Home() {
 
   const {
     steps,
+    daySteps,
+    log,
+    logSet,
+    startedAt,
     executionSteps,
     totalSteps,
     currentStep,
@@ -44,11 +80,20 @@ export default function Home() {
   const [isEditingRecord, setIsEditingRecord] = useState(false);
   // "Mettre à jour la séance" offer for the session just recorded
   const [programUpdate, setProgramUpdate] = useState(null); // { steps, changes, applied }
+  // "Commencer" was tapped: leave the home screen for the timer
+  const [started, setStarted] = useState(false);
+  const [settings, setSettings] = useState({ maxMinutes: 45 });
+
+  useEffect(() => {
+    runMigration();
+    setSettings(getSettings());
+  }, []);
 
   const handleRecorded = (session) => {
     markRecorded();
     setIsEditingRecord(false);
     setProgramUpdate({ ...planProgramUpdate(steps, session), applied: false });
+    syncSoon();
   };
 
   const applyProgramUpdate = () => {
@@ -58,17 +103,14 @@ export default function Home() {
     setProgramUpdate({ ...programUpdate, applied: true });
   };
 
-  // Weight to show for each exercise: last recorded, else the config one.
-  // Recomputed after a save so the next round shows the new weights.
-  const weights = useMemo(
-    () => (isLoaded ? lastWeights(getHistory(), activeProfileId) : new Map()),
+  // Targets of the day, shown on the home screen before starting
+  const targets = useMemo(
+    () => (isLoaded ? dayTargets(steps, getHistory()) : []),
     // isRecorded is a trigger: history lives in localStorage, not in React state
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [isLoaded, activeProfileId, isRecorded]
+    [isLoaded, steps, isRecorded]
   );
 
-  // Pick the workout from the home screen, as long as it hasn't started
-  const canSwitchProfile = isPristine && !timer.isRunning && timer.elapsed === 0 && profiles.length > 1;
   const handleSwitchProfile = (id) => {
     const profile = loadProfile(id);
     if (profile) loadProgram(profile.steps, profile.cyclesNumber);
@@ -77,23 +119,17 @@ export default function Home() {
   const handleRestart = () => {
     setIsEditingRecord(false);
     setProgramUpdate(null);
+    setStarted(false);
     restartWorkout();
+  };
+
+  const handleStart = () => {
+    setStarted(true);
+    handleTimerClick();
   };
 
   if (!isLoaded) {
     return <LoadingScreen />;
-  }
-
-  if (steps.length === 0) {
-    return (
-      <main className="flex min-h-dvh flex-col items-center justify-center bg-bg p-4 gap-6 text-center">
-        <h1 className="display-name text-4xl text-ink">Aucun exercice</h1>
-        <p className="text-muted text-sm">Le programme est vide pour l&apos;instant.</p>
-        <Link href="/steps" className="btn btn-primary">
-          Configurer mon programme
-        </Link>
-      </main>
-    );
   }
 
   if (isEnded) {
@@ -101,8 +137,9 @@ export default function Home() {
       return (
         <main className="flex min-h-dvh flex-col items-center bg-bg">
           <RecordSession
-            steps={steps}
+            steps={daySteps}
             cyclesNumber={cyclesNumber}
+            log={log}
             profile={activeProfile}
             durationMin={durationMin}
             onCancel={() => setIsEditingRecord(false)}
@@ -122,6 +159,97 @@ export default function Home() {
       </main>
     );
   }
+
+  // Home of the workout: pick the program, read the targets, start
+  const inSession = started || !isPristine || timer.isRunning || timer.elapsed > 0;
+  if (!inSession) {
+    const estimate = estimateMinutes(executionSteps) * Math.max(1, cyclesNumber);
+    const tooLong = settings.maxMinutes && estimate > settings.maxMinutes;
+    return (
+      <Screen eyebrow={longDate(localDate())} title="Séance">
+        {profiles.length > 0 && (
+          <div className="flex flex-col gap-2">
+            <p className="eyebrow">Quelle séance aujourd’hui ?</p>
+            <div className="flex flex-col gap-2">
+              {profiles.map((p) => {
+                const active = p.id === activeProfileId;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    aria-pressed={active}
+                    className={`btn text-left flex items-center justify-between gap-3 ${active ? 'bg-work-soft border border-work text-ink' : 'btn-ghost'}`}
+                    onClick={() => handleSwitchProfile(p.id)}
+                  >
+                    <span className="truncate">{p.name}</span>
+                    {active && <span className="eyebrow !text-work shrink-0">Choisie</span>}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {steps.length === 0 ? (
+          <div className="card p-4 flex flex-col gap-3">
+            <p className="text-sm text-muted">Le programme est vide pour l’instant.</p>
+            <Link href="/steps" className="btn btn-primary text-center">
+              Composer mon programme
+            </Link>
+          </div>
+        ) : (
+          <>
+            <div className="card">
+              <div className="flex items-baseline justify-between gap-3 px-3.5 pt-3.5 pb-2">
+                <p className="eyebrow">Cible du jour</p>
+                <p className={`text-[11px] ${tooLong ? 'text-danger' : 'text-muted'}`}>
+                  ≈ {estimate} min{settings.maxMinutes ? ` · maximum ${settings.maxMinutes}` : ''}
+                </p>
+              </div>
+              {targets.map((t, i) => (
+                <div key={`${t.nom}-${i}`} className="flex flex-col gap-1 px-3.5 py-2.5 border-t border-line">
+                  <div className="flex items-baseline gap-3">
+                    <span className="text-[13px] text-ink flex-1 min-w-0 truncate">{t.nom}</span>
+                    <span className="digits text-[15px] text-work shrink-0">{valuesLabel(t.values, t.unite)}</span>
+                    <span className="digits text-[13px] text-muted shrink-0">{loadLabel(t.kg, 'sans charge')}</span>
+                  </div>
+                  <p className="text-[11px] leading-snug text-muted">
+                    {HINTS[t.source](t)}
+                    {t.lastDate && t.source !== 'egaliser' ? ` · dernière fois le ${shortDate(t.lastDate)} : ${valuesLabel(t.last, t.unite)}` : ''}
+                  </p>
+                </div>
+              ))}
+            </div>
+            <button type="button" className="btn btn-primary text-lg py-4" onClick={handleStart}>
+              Commencer la séance
+            </button>
+          </>
+        )}
+
+        <Link href="/libre" className="btn btn-ghost text-center">
+          Noter une séance libre
+        </Link>
+      </Screen>
+    );
+  }
+
+  // Set to correct from the timer: the one being done (reps), or the one
+  // just finished while resting
+  const execIndex = currentRound - 1;
+  let adjustStep = null;
+  if (!isResting) {
+    if (!currentStep?.duration) adjustStep = currentStep;
+  } else {
+    for (let i = execIndex - 1; i >= 0; i--) {
+      if (!isRestStep(executionSteps[i])) {
+        adjustStep = executionSteps[i];
+        break;
+      }
+    }
+  }
+  const adjustKey = adjustStep ? logKey(currentCycle, adjustStep) : null;
+  const adjustPlanned = adjustStep ? plannedSet(adjustStep) : null;
+  const adjustDone = adjustKey ? log[adjustKey] : null;
 
   // The accent color encodes the state: orange = work, blue = rest
   const accentBg = isResting ? 'bg-rest' : 'bg-work';
@@ -162,21 +290,13 @@ export default function Home() {
         {/* Header with actions and progress */}
         <div className="flex justify-between items-start p-4 w-full">
           <div className="flex gap-0">
-            <Link
-              className="p-3 text-muted"
-              href="/steps"
-              onClick={(e) => e.stopPropagation()}
-              aria-label="Programme"
-            >
-              <ListIcon />
-            </Link>
             <button
               className="p-3 text-muted"
               onClick={(e) => {
                 e.stopPropagation();
                 handleRestart();
               }}
-              aria-label="Recommencer"
+              aria-label="Arrêter la séance et revenir à l’accueil"
             >
               <RestartIcon />
             </button>
@@ -193,40 +313,43 @@ export default function Home() {
           </div>
 
           <div className="flex flex-col items-end gap-1">
-            {canSwitchProfile && (
-              <select
-                className="field eyebrow !text-ink py-1.5 pl-2 pr-1 max-w-[11rem]"
-                value={activeProfileId || ''}
-                onClick={(e) => e.stopPropagation()}
-                onKeyDown={(e) => e.stopPropagation()}
-                onChange={(e) => handleSwitchProfile(e.target.value)}
-                aria-label="Choisir la séance"
-              >
-                {!activeProfileId && <option value="">Séance</option>}
-                {profiles.map((p) => (
-                  <option key={p.id} value={p.id}>{p.name}</option>
-                ))}
-              </select>
-            )}
             <ProgressInfo
               currentExercise={currentExercise}
               totalExercises={totalExercises}
               currentCycle={currentCycle}
               totalCycles={cyclesNumber}
-              profileName={canSwitchProfile ? null : activeProfile?.name}
+              profileName={activeProfile?.name}
             />
+            <span className="font-mono text-xs">
+              <Elapsed startedAt={startedAt} maxMinutes={settings.maxMinutes} />
+            </span>
           </div>
         </div>
 
         {/* Central step display */}
-        <div className="flex-1 min-h-0 flex items-center justify-center px-4 w-full">
+        <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-6 px-4 w-full">
           <StepDisplay
             step={currentStep}
             remaining={timer.remaining}
             size="large"
             isRunning={timer.isRunning}
-            weight={weightForStep(currentStep, weights)}
+            weight={parseWeight(currentStep?.weight)}
           />
+          {adjustStep && (
+            <SetAdjust
+              title={isResting ? `Série faite · ${adjustStep.name}` : 'Ce que tu fais vraiment'}
+              unite={adjustPlanned.unite}
+              value={adjustDone?.value ?? adjustPlanned.value}
+              kg={adjustDone?.kg ?? adjustPlanned.kg}
+              onChange={(entry) =>
+                logSet(adjustKey, {
+                  value: adjustDone?.value ?? adjustPlanned.value,
+                  kg: adjustDone?.kg ?? adjustPlanned.kg,
+                  ...entry,
+                })
+              }
+            />
+          )}
         </div>
 
         {/* Bottom bar: previous / hint / skip */}
@@ -269,7 +392,7 @@ export default function Home() {
       <div className="w-full bg-surface border-t border-line px-5 py-4 flex flex-col gap-2 shrink-0">
         <p className="eyebrow">{upcomingLabel}</p>
         {upcoming ? (
-          <StepDisplay step={upcoming} remaining={null} size="small" weight={weightForStep(upcoming, weights)} />
+          <StepDisplay step={upcoming} remaining={null} size="small" weight={parseWeight(upcoming?.weight)} />
         ) : (
           <p className="display-name text-2xl text-work">Fin de la séance</p>
         )}

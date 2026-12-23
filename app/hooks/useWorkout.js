@@ -4,6 +4,8 @@ import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { STORAGE_KEYS, DEFAULT_CYCLES_NUMBER } from '../lib/constants';
 import { getStorageItem, getStorageNumber, setStorageItem } from '../lib/storage';
 import { flattenSteps, migrateSteps, isRestStep } from '../lib/flattenSteps';
+import { getHistory } from '../lib/history';
+import { applyTargets } from '../lib/today';
 import { useTimer } from './useTimer';
 import { useSound } from './useSound';
 import { useWakeLock } from './useWakeLock';
@@ -35,6 +37,8 @@ export function useWorkout() {
   const [durationMin, setDurationMin] = useState(null);
   // Finished workout already saved in the history
   const [isRecorded, setIsRecorded] = useState(false);
+  // What was really done, set by set: { [logKey]: { value, kg } }
+  const [log, setLog] = useState({});
 
   const { play: playSound, unlock: unlockSound, soundEnabled, toggleSound } = useSound('/sounds/1081.mp3');
   const { requestWakeLock } = useWakeLock();
@@ -45,7 +49,15 @@ export function useWorkout() {
   const pendingResumeRef = useRef(null);
 
   // Flatten steps for execution (supersets/sets → individual exercises + rests)
-  const executionSteps = useMemo(() => flattenSteps(steps), [steps]);
+  // The program with today's targets (one more rep, same load as last time…).
+  // History lives in localStorage: recomputed when the program changes or a
+  // session is recorded.
+  const daySteps = useMemo(
+    () => (isLoaded ? applyTargets(steps, getHistory()) : steps),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [steps, isLoaded, isRecorded]
+  );
+  const executionSteps = useMemo(() => flattenSteps(daySteps), [daySteps]);
   const totalSteps = executionSteps.length;
 
   // Derive current and next step from execution index
@@ -96,7 +108,7 @@ export function useWorkout() {
   useEffect(() => {
     const savedSteps = migrateSteps(getStorageItem(STORAGE_KEYS.STEPS, []));
     const savedCycles = getStorageNumber(STORAGE_KEYS.CYCLES_NUMBER, DEFAULT_CYCLES_NUMBER);
-    const flat = flattenSteps(savedSteps);
+    const flat = flattenSteps(applyTargets(savedSteps, getHistory()));
     const session = getStorageItem(STORAGE_KEYS.SESSION, null);
 
     let execIndex = 0;
@@ -128,6 +140,7 @@ export function useWorkout() {
       pendingResumeRef.current = { elapsed, isRunning: Boolean(session.isRunning) };
     }
 
+    if (keepEnded || (session && !session.ended)) setLog(getStorageItem(STORAGE_KEYS.LOG, {}) || {});
     setSteps(savedSteps);
     setCyclesNumber(savedCycles);
     setCurrentExecIndex(execIndex);
@@ -170,6 +183,16 @@ export function useWorkout() {
       startedAt,
     });
   }, [isLoaded, isEnded, isRecorded, durationMin, currentExecIndex, currentCycle, timer.elapsed, timer.isRunning, startedAt]);
+
+  // Persist the log with the session
+  useEffect(() => {
+    if (isLoaded) setStorageItem(STORAGE_KEYS.LOG, log);
+  }, [isLoaded, log]);
+
+  const logSet = useCallback((key, entry) => {
+    if (!key) return;
+    setLog((prev) => ({ ...prev, [key]: { ...prev[key], ...entry } }));
+  }, []);
 
   // Start the workout clock the first time the timer runs
   useEffect(() => {
@@ -261,6 +284,7 @@ export function useWorkout() {
     setStartedAt(null);
     setDurationMin(null);
     setIsRecorded(false);
+    setLog({});
   }, [timer, primeDevice]);
 
   const markRecorded = useCallback(() => setIsRecorded(true), []);
@@ -285,10 +309,15 @@ export function useWorkout() {
     setStartedAt(null);
     setDurationMin(null);
     setIsRecorded(false);
+    setLog({});
   }, [timer]);
 
   return {
     steps,
+    daySteps,
+    log,
+    logSet,
+    startedAt,
     executionSteps,
     totalSteps,
     currentStep,
