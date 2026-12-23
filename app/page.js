@@ -341,13 +341,7 @@ export default function Home() {
               unite={adjustPlanned.unite}
               value={adjustDone?.value ?? adjustPlanned.value}
               kg={adjustDone?.kg ?? adjustPlanned.kg}
-              onChange={(entry) =>
-                logSet(adjustKey, {
-                  value: adjustDone?.value ?? adjustPlanned.value,
-                  kg: adjustDone?.kg ?? adjustPlanned.kg,
-                  ...entry,
-                })
-              }
+              onChange={(entry) => logSet(adjustKey, entry, { value: adjustPlanned.value, kg: adjustPlanned.kg })}
             />
           )}
         </div>

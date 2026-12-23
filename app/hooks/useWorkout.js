@@ -189,9 +189,10 @@ export function useWorkout() {
     if (isLoaded) setStorageItem(STORAGE_KEYS.LOG, log);
   }, [isLoaded, log]);
 
-  const logSet = useCallback((key, entry) => {
+  // `planned` fills what was never touched; two quick taps both land
+  const logSet = useCallback((key, entry, planned = {}) => {
     if (!key) return;
-    setLog((prev) => ({ ...prev, [key]: { ...prev[key], ...entry } }));
+    setLog((prev) => ({ ...prev, [key]: { ...planned, ...prev[key], ...entry } }));
   }, []);
 
   // Start the workout clock the first time the timer runs

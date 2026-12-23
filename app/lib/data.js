@@ -79,6 +79,8 @@ export function runMigration() {
   });
   if (plan.catalogue.length !== getCatalogue().length) saveCatalogue(plan.catalogue);
   if (stored < DATA_VERSION) setStorageValue(STORAGE_KEYS.DATA_VERSION, DATA_VERSION);
+  // Ask the browser not to evict the data when storage runs low
+  if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
 }
 
 // --- rename ---
