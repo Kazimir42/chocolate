@@ -155,8 +155,10 @@ export function dayTarget(plan, last) {
   const best = Math.max(...done);
   const full = done.length >= sets && done.slice(0, sets).every((v) => v === best);
   const max = plan?.max ?? null;
-  if (!full) return { values: programme.map(() => best), kg, source: 'egaliser', last: lastValues };
-  if (max !== null && best >= max) {
+  // Every series at or above the top counts as the top reached (12 · 12 · 13 for 8–12)
+  const atTop = max !== null && done.length >= sets && done.slice(0, sets).every((v) => v >= max);
+  if (!full && !atTop) return { values: programme.map(() => (max !== null ? Math.min(best, max) : best)), kg, source: 'egaliser', last: lastValues };
+  if (atTop) {
     const heavier = nextLoad(plan, kg);
     if (heavier !== null) {
       const bottom = plan?.min ?? null;

@@ -89,6 +89,12 @@ describe('dayTarget', () => {
     expect(dayTarget(range, ex('DC', reps([8, 8, 8], 22)))).toMatchObject({ values: [9, 9, 9], kg: 22, source: 'plus' });
   });
 
+  it('counts uneven series above the top as the top reached', () => {
+    const range = { ...plan, kg: 24, min: 8, max: 12, palier: 2 };
+    expect(dayTarget(range, ex('DC', reps([12, 12, 13], 24)))).toMatchObject({ values: [8, 8, 8], kg: 26, source: 'charge' });
+    expect(dayTarget(range, ex('DC', reps([11, 12, 13], 24)))).toMatchObject({ values: [12, 12, 12], kg: 24, source: 'egaliser' });
+  });
+
   it('falls back to the program reps when the bottom is not set', () => {
     const range = { ...plan, kg: 20, max: 12, palier: 2.5 };
     expect(dayTarget(range, ex('DC', reps([12, 12, 12], 20)))).toMatchObject({ values: [10, 10, 10], kg: 22.5, source: 'charge' });
