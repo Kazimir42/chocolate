@@ -117,13 +117,28 @@ export function recentChanges(history, limit = 5) {
 const TIMED_STEP = 5; // seconds added per series for a timed exercise
 
 /**
+ * Load to take once the top of the range is reached, or null when the
+ * exercise has no load step (`palier`), no load, or is already at its
+ * heaviest (`chargeMax`). Timed exercises never get a heavier load.
+ */
+function nextLoad(plan, kg) {
+  const step = Number(plan?.palier) || 0;
+  if (plan?.unite === 's' || step <= 0 || !kg || kg <= 0) return null;
+  const next = Math.round((kg + step) * 100) / 100;
+  const cap = plan?.chargeMax ?? null;
+  return cap !== null && next > cap ? null : next;
+}
+
+/**
  * Target of the day (double progression).
- *   plan: { sets, unite, targets: [..program values..], kg, max }
+ *   plan: { sets, unite, targets: [..program values..], kg, min, max, palier, chargeMax }
  *   last: the exercise entry of the last session, or null
  * Rule: bring every series to the best one of last time; once they are all
  * equal, one more rep (5 s for a timed exercise) on each. At the top of the
- * range (`max`), the target stays there and `atMax` asks for a heavier load.
- * → { values, kg, source: 'programme' | 'egaliser' | 'plus' | 'max', last }
+ * range (`max`), the load goes up by `palier` and the reps go back to the
+ * bottom (`min`, else the program values); without a load step, or at the
+ * heaviest load, the target stays at the top.
+ * → { values, kg, source: 'programme' | 'egaliser' | 'plus' | 'charge' | 'max', last }
  */
 export function dayTarget(plan, last) {
   const sets = Math.max(1, plan?.sets || 1);
@@ -141,7 +156,15 @@ export function dayTarget(plan, last) {
   const full = done.length >= sets && done.slice(0, sets).every((v) => v === best);
   const max = plan?.max ?? null;
   if (!full) return { values: programme.map(() => best), kg, source: 'egaliser', last: lastValues };
-  if (max !== null && best >= max) return { values: programme.map(() => max), kg, source: 'max', last: lastValues };
+  if (max !== null && best >= max) {
+    const heavier = nextLoad(plan, kg);
+    if (heavier !== null) {
+      const bottom = plan?.min ?? null;
+      return { values: programme.map((v) => bottom ?? v), kg: heavier, source: 'charge', last: lastValues, lastKg: kg };
+    }
+    const capped = plan?.chargeMax != null && kg != null && kg >= plan.chargeMax;
+    return { values: programme.map(() => max), kg, source: 'max', last: lastValues, capped };
+  }
   const next = best + (plan?.unite === 's' ? TIMED_STEP : 1);
   return { values: programme.map(() => (max !== null ? Math.min(next, max) : next)), kg, source: 'plus', last: lastValues };
 }

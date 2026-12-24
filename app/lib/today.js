@@ -17,7 +17,10 @@ function planOf(source, sets) {
     unite: timed ? 's' : 'reps',
     targets: Array.from({ length: sets }, (_, i) => (timed ? source.duration : repsForSet(source, i))),
     kg: parseWeight(source.weight),
+    min: source.min ? Number(source.min) : null,
     max: source.max ? Number(source.max) : null,
+    palier: parseWeight(source.palier),
+    chargeMax: parseWeight(source.chargeMax),
   };
 }
 

@@ -83,6 +83,29 @@ describe('dayTarget', () => {
     expect(dayTarget(plan, ex('DC', reps([20, 20, 20], 24)))).toMatchObject({ values: [20, 20, 20], source: 'max' });
   });
 
+  it('raises the load and goes back to the bottom of the range', () => {
+    const range = { ...plan, kg: 20, min: 8, max: 12, palier: 2 };
+    expect(dayTarget(range, ex('DC', reps([12, 12, 12], 20)))).toMatchObject({ values: [8, 8, 8], kg: 22, source: 'charge', lastKg: 20 });
+    expect(dayTarget(range, ex('DC', reps([8, 8, 8], 22)))).toMatchObject({ values: [9, 9, 9], kg: 22, source: 'plus' });
+  });
+
+  it('falls back to the program reps when the bottom is not set', () => {
+    const range = { ...plan, kg: 20, max: 12, palier: 2.5 };
+    expect(dayTarget(range, ex('DC', reps([12, 12, 12], 20)))).toMatchObject({ values: [10, 10, 10], kg: 22.5, source: 'charge' });
+  });
+
+  it('keeps adding reps at the heaviest load available', () => {
+    const range = { ...plan, min: 8, max: 20, palier: 2, chargeMax: 24 };
+    expect(dayTarget(range, ex('DC', reps([20, 20, 20], 24)))).toMatchObject({ values: [20, 20, 20], kg: 24, source: 'max' });
+    expect(dayTarget(range, ex('DC', reps([20, 20, 20], 22)))).toMatchObject({ values: [8, 8, 8], kg: 24, source: 'charge' });
+  });
+
+  it('never raises the load of a bodyweight or timed exercise', () => {
+    expect(dayTarget({ ...plan, kg: 0, max: 10, palier: 2 }, ex('Tractions', reps([10, 10, 10], 0))).source).toBe('max');
+    const timed = { sets: 2, unite: 's', targets: [30, 30], kg: 5, max: 45, palier: 2 };
+    expect(dayTarget(timed, ex('Gainage', [{ secondes: 45, kg: 5 }, { secondes: 45, kg: 5 }], 's')).source).toBe('max');
+  });
+
   it('adds 5 seconds to a timed exercise', () => {
     const timed = { sets: 2, unite: 's', targets: [30, 30], kg: null, max: 45 };
     expect(dayTarget(timed, ex('Gainage', [{ secondes: 35 }, { secondes: 35 }], 's')).values).toEqual([40, 40]);

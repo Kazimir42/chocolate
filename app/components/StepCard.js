@@ -198,6 +198,19 @@ export const StepCard = memo(function StepCard({ step, catalogue, onUpdate, onDe
               decimal
               emptyBelowMin
             />
+          {!isTimed && (
+            <NumberStepper
+              id={`step-min-${step.id}`}
+              label="De (reps)"
+              inputLabel="Bas de la fourchette en répétitions"
+              value={step.min ?? null}
+              onChange={(v) => set('min', v)}
+              min={1}
+              max={999}
+              start={step.repetition || 8}
+              emptyBelowMin
+            />
+          )}
           <NumberStepper
             id={`step-max-${step.id}`}
             label={isTimed ? 'Jusqu’à (s)' : 'Jusqu’à (reps)'}
@@ -210,6 +223,36 @@ export const StepCard = memo(function StepCard({ step, catalogue, onUpdate, onDe
             start={isTimed ? (step.duration || 30) + 15 : (step.repetition || 8) + 4}
             emptyBelowMin
           />
+          {!isTimed && (
+            <>
+              <NumberStepper
+                id={`step-palier-${step.id}`}
+                label="Palier (kg)"
+                inputLabel="Kilos ajoutés quand le haut de la fourchette est atteint"
+                value={step.palier ?? null}
+                onChange={(v) => set('palier', v)}
+                step={0.5}
+                min={0.5}
+                max={50}
+                start={2}
+                decimal
+                emptyBelowMin
+              />
+              <NumberStepper
+                id={`step-chargemax-${step.id}`}
+                label="Charge max (kg)"
+                inputLabel="Charge la plus lourde disponible en kilos"
+                value={step.chargeMax ?? null}
+                onChange={(v) => set('chargeMax', v)}
+                step={1}
+                min={1}
+                max={500}
+                start={step.weight ? Number(String(step.weight).replace(',', '.')) || 24 : 24}
+                decimal
+                emptyBelowMin
+              />
+            </>
+          )}
           <NumberStepper
             id={`step-sets-${step.id}`}
             label="Séries"

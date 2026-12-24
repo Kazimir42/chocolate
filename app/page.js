@@ -17,7 +17,8 @@ const HINTS = {
   programme: () => 'Première fois : les valeurs du programme',
   egaliser: (t) => `Amène toutes les séries au niveau de la meilleure (dernière fois ${valuesLabel(t.last, t.unite)})`,
   plus: (t) => (t.unite === 's' ? '5 secondes de plus par série' : 'Une répétition de plus par série'),
-  max: () => 'Haut de la fourchette atteint : monte la charge si tu peux',
+  charge: (t) => `Haut de la fourchette atteint : charge montée de ${loadLabel(t.lastKg)} à ${loadLabel(t.kg)}, reps au bas de la fourchette`,
+  max: (t) => (t.capped ? 'Haut de la fourchette et charge max atteints : garde ce niveau' : 'Haut de la fourchette atteint : monte la charge si tu peux'),
 };
 
 /** Minutes since the workout started, against the maximum set in Réglages. */

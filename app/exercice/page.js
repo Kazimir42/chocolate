@@ -80,7 +80,8 @@ export default function ExercicePage() {
               <p className="digits text-2xl text-work">{valuesLabel(target.values, target.unite)}</p>
               <p className="text-[11px] text-muted">
                 {loadLabel(target.kg, 'sans charge')}
-                {target.source === 'max' ? ' · monte la charge' : ''}
+                {target.source === 'max' ? (target.capped ? ' · charge max atteinte' : ' · monte la charge') : ''}
+                {target.source === 'charge' ? ' · charge montée' : ''}
               </p>
             </>
           ) : (
